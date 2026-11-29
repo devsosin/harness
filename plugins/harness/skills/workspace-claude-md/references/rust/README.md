@@ -17,6 +17,8 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 - **Code rules**: write only one line in CLAUDE.md pointing to them, plus this repo's exceptions — never copy rule text:
   `Code rules: harness docs/rust/CODE_STYLE.md and CLEAN_ARCHITECTURE.md (docs/REPO_ARCHITECTURE.md wins for layout). Exceptions: <none | …>.`
 - **Lints**: if `Cargo.toml` has no `[lints]` (or `[workspace.lints]`) table and there is no `clippy.toml`, **suggest** applying harness `docs/rust/templates/lints.toml`, `clippy.toml` and `rust-ci.yml` (the comments in each say how, including the workspace form). It changes the repo's code checks, so it goes through the repo's issue/PR flow after the user agrees; CLAUDE.md does not wait for it.
+- **Branches**: `develop` is the working line and the GitHub default branch; `deploy` is what gets deployed. Work branches start from `develop` and PRs target `develop`; a release is a PR `develop` → `deploy`. With `develop` as the default branch, the harness `implement`/`github-pr` skills base on it unchanged and `Closes #N` still closes issues on merge (GitHub closes only on the default branch). For a new repo, create both branches and set the default branch after the user agrees — it is a repo setting.
+- **CI** ([templates/rust-ci.yml](../../../../docs/rust/templates/rust-ci.yml)) runs on PRs into `deploy` only, so it gates each release; PRs into `develop` rely on running `verify` locally before the PR.
 - **Checks** (same as `verify` in `.claude/github-issue.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (workspace: `cargo clippy --workspace --all-targets -- -D warnings`), `cargo test` (workspace: `--workspace`).
 - **Refactoring check order** — cheapest and most exact first:
   1. `cargo clippy` with the template lints (long functions, unwraps, globs …)
@@ -32,6 +34,10 @@ Every Rust repo CLAUDE.md gets these lines (the shape doc adds its own sections)
 ## Code rules
 
 Code rules: harness `docs/rust/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`docs/REPO_ARCHITECTURE.md` wins for layout). Exceptions: <none | …>.
+
+## Branches
+
+`develop` (default branch) ← work branches `<type>/<id>-<summary>`; PRs target `develop`. Release: PR `develop` → `deploy`; CI (`.github/workflows/rust.yml`) runs on that PR.
 
 ## Checks
 

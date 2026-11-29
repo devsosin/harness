@@ -3,10 +3,10 @@
 # --workspace also works for a single crate, so the same file fits both.
 name: rust
 
+# Runs on release PRs (develop → deploy) only; work PRs into develop are checked locally with verify.
 on:
   pull_request:
-  push:
-    branches: [main]
+    branches: [deploy]
 
 env:
   CARGO_TERM_COLOR: always
