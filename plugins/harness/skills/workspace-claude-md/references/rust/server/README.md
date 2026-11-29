@@ -75,7 +75,7 @@ Run from this repo's root. <Host Rust | Docker: prefix with `docker compose -p <
 | `cargo run` | dev server on `127.0.0.1:8080` (needs `.env`: <KEY names>) |
 | `docker build -t <name> .` | production image |
 
-Refactoring: clippy → rust-analyzer find references (if installed) → `/ponytail-audit` → Graphify only if needed (output in `/tmp`).
+Refactoring: clippy → rust-analyzer find references (if installed) → `ponytail:ponytail-audit` (Skill tool) → Graphify only if needed (output in `/tmp`).
 
 ## Environment
 
