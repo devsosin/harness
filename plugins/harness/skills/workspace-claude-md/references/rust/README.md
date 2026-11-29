@@ -23,7 +23,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 - **Refactoring check order** — cheapest and most exact first:
   1. `cargo clippy` with the template lints (long functions, unwraps, globs …)
   2. rust-analyzer, if installed: find references (LSP) before renaming, moving or deleting a public item; grep only after
-  3. `/ponytail-audit` for meaning-level duplication and design (refactoring only — not per task or PR, it is costly)
+  3. `ponytail:ponytail-audit` (run it through the Skill tool) for meaning-level duplication and design (refactoring only — not per task or PR, it is costly)
   4. Graphify only when the module graph itself is the question; write its output under `/tmp`, never into the repo
 
 ## Snippet for the repo CLAUDE.md
@@ -47,5 +47,5 @@ Code rules: harness `docs/rust/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`docs
 | `cargo clippy <--workspace> --all-targets -- -D warnings` | lint (`[lints]` in `Cargo.toml`, `clippy.toml`) |
 | `cargo test <--workspace>` | tests |
 
-Refactoring: clippy → rust-analyzer find references (if installed) → `/ponytail-audit` → Graphify only if needed (output in `/tmp`).
+Refactoring: clippy → rust-analyzer find references (if installed) → `ponytail:ponytail-audit` (Skill tool) → Graphify only if needed (output in `/tmp`).
 ````
