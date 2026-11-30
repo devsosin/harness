@@ -30,7 +30,7 @@ src/
 
 ## Build and deploy
 
-- `pnpm build` → `dist/`. Docker: multi-stage `node:24-alpine` build → `nginx:alpine` serving `dist/`.
+- `pnpm build` → `dist/`. Release image: files only (`node:24-alpine` build → `alpine` with `/dist`); the server copies the files out and the host nginx serves them — harness `docs/frontend/templates/` (`Dockerfile`, `copy-assets.sh`, release/cd workflows).
 - nginx: SPA fallback (`try_files $uri /index.html`), long cache for hashed assets, `no-cache` for `index.html` and `sw.js`, `/api` proxied to the backend, security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`). Backend URL from env via `nginx.conf.template`.
 - QA build with mocks over HTTPS (MSW needs a secure context): a `Dockerfile.mock` + reverse proxy with TLS, only for QA.
 
