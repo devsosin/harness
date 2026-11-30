@@ -42,8 +42,17 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          build-args: BIN=${{ matrix.bin }}
+          build-args: |
+            BIN=${{ matrix.bin }}
+            REVISION=${{ github.sha }}
           tags: ${{ steps.img.outputs.ref }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Private git dependencies: uncomment. WORKSPACE_REPOS_TOKEN is a fine-grained token with
+          # Contents: Read on those repos only. Passed as a BuildKit secret, so it never enters a layer.
+          # secrets: |
+          #   netrc=machine github.com login x-access-token password ${{ secrets.WORKSPACE_REPOS_TOKEN }}
           push: true
           cache-from: type=gha,scope=${{ matrix.bin }}
           cache-to: type=gha,mode=max,scope=${{ matrix.bin }}

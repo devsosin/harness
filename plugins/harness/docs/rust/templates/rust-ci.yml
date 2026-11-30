@@ -18,6 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Private git dependencies: uncomment (same WORKSPACE_REPOS_TOKEN as release.yml, Contents: Read).
+      # - run: |
+      #     git config --global url."https://x-access-token:${{ secrets.WORKSPACE_REPOS_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      #     echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
