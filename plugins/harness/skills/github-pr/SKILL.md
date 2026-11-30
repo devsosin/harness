@@ -12,7 +12,7 @@ Output language: PR titles and bodies follow the repo setting `language` in `.cl
 ## 1. Before pushing
 - Confirm the issue ID and number (title `[ID] summary`). For another repo's issue use `owner/repo#N`.
 - Branch: `<type>/<id-lowercase>-<english-kebab-summary>` (e.g. `refactor/order-002-remove-v1-order`). If the session started on a tool-made branch (`claude/…` etc.), rename it with `git branch -m` before the first push. Never commit directly to the default branch.
-- Run the repo's `verify` from `.claude/github-issue.yml` (if missing, the verify commands in the repo docs) and make it pass. If `code_order` exists, also run `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill and keep it as a separate `style:` commit). If some check cannot run, ask the user first (implement skill §1.5); if you push with partial verification, open a draft PR.
+- Run the repo's `verify` from `.claude/github-issue.yml` (if missing, the verify commands in the repo docs) and make it pass. If `code_order` exists, also run `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill and keep it as a separate `style:` commit). Rust repos: also `bash ${CLAUDE_SKILL_DIR}/../../docs/rust/templates/layer-check.sh` (must exit 0). If some check cannot run, ask the user first (implement skill §1.5); if you push with partial verification, open a draft PR.
 - **Read the diff yourself**: `git status`, `git diff --stat`, the full `git diff`. Look for unintended changes (secrets, `.env`, temp files, format-only files, other work).
 - If the repo requires review before committing (CLAUDE.md etc.), show the change and commit after approval.
 
@@ -43,6 +43,7 @@ Refs #<issue number>
 - If a PR already exists, push more commits and align it with `gh pr edit --title/--body-file`.
 
 ## 4. After pushing
+- **Base `deploy` (release PR)**: GitHub CI runs on it. Watch it with `gh pr checks <n> -R <repo> --watch` and report the result; on failure, fix on the branch, push and watch again. PRs into `develop` (or another base without CI) rely on the local verify in §1.
 - If the default branch moved ahead and conflicts, merge the default branch instead of force-pushing, then re-run verify. If you must build on a prerequisite PR's branch, merge that branch (no rebase, no force push).
 - When merging several PRs in order: after each merge, merge the default branch into the next PR, re-run verify, then merge. Before merging a PR with migrations, verify generated files against a DB with those migrations applied (`cargo sqlx prepare --check` etc.); if the repo uses a shared dev DB, apply the migration there right after merging so other sessions share the same baseline.
 - Address review feedback in new commits. Merge only when the user asks.
