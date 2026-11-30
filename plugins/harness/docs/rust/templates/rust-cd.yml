@@ -1,0 +1,75 @@
+# Deploys on push to main (the deploy → main merge): pulls the images rust-release.yml pushed to
+# Docker Hub and restarts. Nothing is built on the server.
+# Copy to .github/workflows/cd.yml. PRs into main run nothing — the deploy PR already ran CI.
+# The server keeps compose.prod.yaml and .env in DEPLOY_DIR; this job never copies them.
+# When either changes, apply it on the server by hand before merging into main.
+# Private Docker Hub repo: run `docker login` once on the server with a Read-only access token
+# (a separate token from the Actions one). Public repo: no login.
+# Secrets: DOCKERHUB_TOKEN (variable DOCKERHUB_USERNAME), EC2_HOST, EC2_USER, EC2_SSH_KEY (private key
+# whose public half is in the server's authorized_keys), EC2_KNOWN_HOSTS (`ssh-keyscan <host>` output,
+# checked once, so the host key is pinned).
+# Alternative without port 22: AWS SSM Run Command with an OIDC role (aws-actions/configure-aws-credentials).
+name: cd
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_PREFIX: docker.io/<namespace>/<repo> # same value as in release.yml
+  BINS: api # same list as the matrix in release.yml, space separated
+  DEPLOY_DIR: app # on the server, relative to the EC2_USER home
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag
+        id: tag
+        run: echo "tag=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # main must hold exactly what release.yml built from deploy; otherwise no image has this tag.
+      - name: Images exist
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          for bin in $BINS; do
+            docker manifest inspect "${IMAGE_PREFIX}-${bin}:${TAG}" > /dev/null || {
+              echo "::error::No image ${IMAGE_PREFIX}-${bin}:${TAG}. Merge deploy into main with no other changes, after release.yml finished."
+              exit 1
+            }
+          done
+
+      - name: Pull and restart on the server
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 /dev/null ~/.ssh/id_deploy
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy "$EC2_USER@$EC2_HOST" "
+            set -e
+            cd $DEPLOY_DIR
+            export TAG=$TAG
+            docker compose -f compose.prod.yaml pull
+            docker compose -f compose.prod.yaml up -d
+          "
