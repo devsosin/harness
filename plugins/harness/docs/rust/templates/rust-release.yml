@@ -1,8 +1,9 @@
 # Builds the repo's Dockerfile on GitHub's runner and pushes to Docker Hub when a release PR
 # (develop → deploy) is merged. The server never builds; it only pulls (rust-cd.yml).
 # Copy to .github/workflows/release.yml, with templates/Dockerfile at the repo root.
-# Image: <IMAGE_PREFIX>-<bin>:<tree hash>. The tree hash (not the commit sha) stays the same when deploy
-# is merged into main without other changes, so rust-cd.yml finds this image from main.
+# Image: <image>:<tree hash>, one image per deploy unit (names recorded in CLAUDE.md "## Deploy").
+# The tag is always the git tree hash, not the commit sha: it stays the same when deploy is merged into
+# the production branch without other changes, so rust-cd.yml finds this image from there.
 # Settings → Secrets and variables → Actions: variable DOCKERHUB_USERNAME, secret DOCKERHUB_TOKEN
 # (a Docker Hub access token with Read & Write). A missing Docker Hub repo is created on first push.
 name: release
@@ -14,21 +15,21 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE_PREFIX: docker.io/<namespace>/<repo> # lowercase; same value in cd.yml
-
 jobs:
   image:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        bin: [api] # one entry per deploy unit (workspace: [api, worker]); same list as BINS in cd.yml
+        # One entry per deploy unit (workspace: add worker); images must match IMAGES in cd.yml.
+        include:
+          - bin: api
+            image: docker.io/<namespace>/<image> # lowercase
     steps:
       - uses: actions/checkout@v4
 
       - name: Image name
         id: img
-        run: echo "ref=${IMAGE_PREFIX}-${{ matrix.bin }}:$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+        run: echo "ref=${{ matrix.image }}:$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 

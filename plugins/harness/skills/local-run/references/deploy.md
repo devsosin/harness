@@ -1,6 +1,6 @@
 # Moving mode 3 to a server
 
-Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash, and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. This file and `.env` stay on the server and are updated by hand. For a manual `docker compose` there, set `TAG` to the running one (`docker compose -f compose.prod.yaml images`).
+Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash (never asked; image names and the production branch are asked and recorded per repo), and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. This file and `.env` stay on the server and are updated by hand. For a manual `docker compose` there, set `TAG` to the running one (`docker compose -f compose.prod.yaml images`).
 
 ## `compose.prod.yaml`
 
@@ -16,11 +16,11 @@ services:
     volumes: [pg-data:/var/lib/postgresql/data]   # production data: back up, never `down -v`
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U app -d app"], interval: 5s, retries: 30 }
   migrate:
-    image: <registry>/<repo>-api:${TAG:?}   # migrations only, no seed
+    image: docker.io/<namespace>/<image>:${TAG:?}   # migrations only, no seed
     command: ["<migrate command>"]
     depends_on: { db: { condition: service_healthy } }
   api:
-    image: <registry>/<repo>-api:${TAG:?}
+    image: docker.io/<namespace>/<image>:${TAG:?}
     restart: unless-stopped
     env_file: .env                            # on the server only
     depends_on: { migrate: { condition: service_completed_successfully } }

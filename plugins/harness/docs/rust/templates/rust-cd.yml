@@ -1,8 +1,9 @@
-# Deploys on push to main (the deploy → main merge): pulls the images rust-release.yml pushed to
-# Docker Hub and restarts. Nothing is built on the server.
-# Copy to .github/workflows/cd.yml. PRs into main run nothing — the deploy PR already ran CI.
+# Deploys on push to the production branch (the deploy → production merge): pulls the images
+# rust-release.yml pushed to Docker Hub and restarts. Nothing is built on the server.
+# Copy to .github/workflows/cd.yml and replace <production-branch> with the repo's (main or master,
+# recorded in CLAUDE.md "## Deploy"). PRs into it run nothing — the deploy PR already ran CI.
 # The server keeps compose.prod.yaml and .env in DEPLOY_DIR; this job never copies them.
-# When either changes, apply it on the server by hand before merging into main.
+# When either changes, apply it on the server by hand before merging into the production branch.
 # Private Docker Hub repo: run `docker login` once on the server with a Read-only access token
 # (a separate token from the Actions one). Public repo: no login.
 # Secrets: DOCKERHUB_TOKEN (variable DOCKERHUB_USERNAME), EC2_HOST, EC2_USER, EC2_SSH_KEY (private key
@@ -13,7 +14,7 @@ name: cd
 
 on:
   push:
-    branches: [main]
+    branches: [<production-branch>] # main or master
 
 concurrency:
   group: cd
@@ -23,8 +24,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE_PREFIX: docker.io/<namespace>/<repo> # same value as in release.yml
-  BINS: api # same list as the matrix in release.yml, space separated
+  IMAGES: docker.io/<namespace>/<image> # the matrix images in release.yml, space separated
   DEPLOY_DIR: app # on the server, relative to the EC2_USER home
 
 jobs:
@@ -42,14 +42,14 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # main must hold exactly what release.yml built from deploy; otherwise no image has this tag.
+      # The production branch must hold exactly what release.yml built from deploy; otherwise no image has this tag.
       - name: Images exist
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          for bin in $BINS; do
-            docker manifest inspect "${IMAGE_PREFIX}-${bin}:${TAG}" > /dev/null || {
-              echo "::error::No image ${IMAGE_PREFIX}-${bin}:${TAG}. Merge deploy into main with no other changes, after release.yml finished."
+          for image in $IMAGES; do
+            docker manifest inspect "${image}:${TAG}" > /dev/null || {
+              echo "::error::No image ${image}:${TAG}. Merge deploy into the production branch with no other changes, after release.yml finished."
               exit 1
             }
           done
