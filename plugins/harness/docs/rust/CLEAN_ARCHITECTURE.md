@@ -35,12 +35,14 @@ src/
   errors.rs    shared errors and the reaction per error (stop / re-login / retry)
   traits.rs    traits the caller uses (ports)
   types/       unified domain (provider-agnostic)
-  utils/       used by two or more providers: http, retry, time, ...
-  <provider>/  one per external service
-    mod.rs     client struct, from_env, submodules, host constants
-    client.rs  request helpers (get/post/put): auth injection, mutations, envelope parsing
-    types.rs   response envelope enum + into_data, provider error-code classification
-    <feature>/ mod.rs (trait impl, workflow) + types.rs
+  support/     shared helpers that call no external service: retry, time, ...
+  integrations/
+    http.rs    HTTP client helpers used by two or more providers (reqwest lives only under integrations/)
+    <provider>/  one per external service
+      mod.rs     client struct, from_env, submodules, host constants
+      client.rs  request helpers (get/post/put): auth injection, mutations, envelope parsing
+      types.rs   response envelope enum + into_data, provider error-code classification
+      <feature>/ mod.rs (trait impl, workflow) + types.rs
 ```
 
 Callers use only the factory and traits; expose concrete provider types only when needed.
@@ -53,7 +55,8 @@ src/
   lib.rs       module declarations — keep logic in the lib so it can be tested
   config/      config types and validation (mod.rs + types.rs)
   <job>/       one per job (e.g. collector/): cycle/step workflow (mod.rs), mapping rules (mapping.rs, ...)
-  <adapter>/   clients for external services (e.g. backend/), shaped like the library layout
+  integrations/<provider>/  clients for external services (e.g. integrations/backend/), shaped like the library layout
+  support/     shared helpers used by two or more jobs
   heartbeat.rs, halt.rs — one named file per program-level concern
 ```
 
@@ -67,7 +70,10 @@ src/
   http/        shared extractors (validated JSON/query/path), response shapes, middleware
   auth/        authentication, caller extractors, permission scopes
   errors.rs    domain error → HTTP response (status, body) in one place
-  db/          pool, transaction helpers (migrations live at the repository root)
+  db/          pool and transaction: `Pool`, `Tx` aliases, `begin(&pool) -> Tx` (migrations live at the repository root)
+  integrations/<provider>/  external API and AI clients (`reqwest`), normalized to domain types
+  support/     shared helpers with no HTTP and no SQL, used by two or more domains
+  constants.rs values jointly owned by two or more domains (CODE_STYLE §2) — optional
 ```
 
 There is no crate-wide `routes/` folder: each domain owns its HTTP boundary.
@@ -90,8 +96,10 @@ Three layers per domain, called in one direction only: **handler → usecase →
 | Layer | Owns | Does not contain |
 |---|---|---|
 | `handler` | Extracting the request, validating request objects (and the caller/permission), calling one use case, validating what goes out (response object contract, status), wrapping it in the HTTP response and mapping errors, audit-log wrapping | Business logic, building the response object from domain data, SQL, transactions |
-| `usecase` | Business logic for one operation: transaction (begin/commit), lock order, rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings |
-| `repository` | DB communication only: one function per query, taking a connection/transaction (`&mut PgConnection`) and returning `entity`/`record` types | `begin`/`commit`, business decisions, dto conversion, HTTP |
+| `usecase` | Business logic for one operation: opening and committing the transaction (`db::begin(&pool) -> db::Tx`, `tx.commit()`), lock order (calling the repository's lock functions), rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings, any other sqlx (queries, `PgConnection`/`Transaction` types, rollback) |
+| `repository` | DB communication only: one function per query, taking a connection/transaction (`&mut PgConnection`) and returning `entity`/`record` types; also locks (advisory lock, `SELECT … FOR UPDATE`), acquire/release and explicit rollback as named functions | `begin`/`commit`, business decisions, dto conversion, HTTP |
+
+**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2). `integrations/` is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
 
 - Reads go through a use case too, even when it only calls one repository function — one rule, and a natural place for the next rule.
 - **Every response object is built in the use case** — including batch results (per-item failure codes and messages), export rows (CSV columns and labels) and page metadata. The handler only turns that object into bytes and headers (JSON body, CSV encoding/BOM, `Content-Disposition`, status code) and maps errors to HTTP.
@@ -135,15 +143,15 @@ Turn a layer file into a folder of the same name when it passes ~250 non-test li
    - Large `types.rs`: `request.rs`, `response.rs`, rule names (`pricing.rs`, `grouping.rs`); in a web service domain, request/response shapes go to `dto/` and fixed values to `constants.rs` (§3)
    - Large `mod.rs` workflow: step names (`detail.rs`, `batch.rs`, `session.rs`); `mod.rs` keeps entry points and step order only.
 2. **Used by two or more features of the same parent → move to that parent's root** (e.g. a provider's `client.rs`, `session.rs`).
-3. **Used by two or more parents → move to a crate-level shared module** (under `utils/`, named by role).
+3. **Used by two or more parents → move to a crate-level shared module**: `support/<role>.rs`, or `integrations/` when it talks to an external service.
 4. **Several files → make a folder** (`x.rs` → `x/mod.rs` + children). Children default to `pub(super)`.
-5. Name modules by role. No `utils.rs`, `helpers.rs`, `common.rs`, `misc.rs` (the crate-level `utils/` folder is the only exception).
+5. Name modules by role. No `utils`, `helpers`, `common`, `misc` modules or folders anywhere — shared helpers go to `support/`. No per-repo exceptions.
 6. Move tests together with the code they cover.
 7. If a file stays above ~250 lines unsplit, say why in the PR.
 
 ## 5. Long automation flows (browsers, multi-step auth)
 
-- Shared tooling (e.g. `utils/selenium/`): one file per responsibility — session lifecycle (`mod.rs`), options, waits, cookies, error classification.
+- Shared tooling (e.g. `support/selenium/`): one file per responsibility — session lifecycle (`mod.rs`), options, waits, cookies, error classification.
 - Service-specific flows: one file per screen or step (`login.rs`, `email.rs`, `wait.rs`, `page.rs`); `mod.rs` holds only the lifecycle and step order. Keep fragile selectors in the screen file or a `selectors.rs`.
 - If one screen grows again, turn only that screen into a folder.
 
@@ -183,3 +191,25 @@ When a crate lives in its own repo (a shared API client library):
 - Commit `Cargo.lock`, and build the Docker image with `--locked` so the image uses exactly the locked revision.
 - Updating is an issue/PR **in the repo that depends on it** (bump `rev`, run checks), never a side effect of the library's own PR.
 
+## 8. Finding things, checking a repo
+
+Repo CLAUDE.md files carry no folder map: the fixed names above are the map. **Before creating a constant, helper or external client, search for one** — duplicates come from not looking.
+
+| Looking for | Where |
+|---|---|
+| a domain's fixed value | `src/<domain>/constants.rs` (owner), then `src/constants.rs` (joint) |
+| a shared helper | `src/support/` |
+| an external API client | `src/integrations/<provider>/` |
+| DB pool / transaction | `src/db/` |
+
+In a workspace, the same names under `crates/*/src/`.
+
+```bash
+grep -rn "PAGE_SIZE\|MAX_" --include=constants.rs src crates   # constants by name
+ls src/support src/integrations crates/*/src/{support,integrations} 2>/dev/null
+grep -rn "pub fn" src/support src/integrations                  # helper and client functions
+```
+
+Add to the owner's file when nothing fits; never copy a value or helper into a second place.
+
+**Checking a repo**: `bash <harness>/docs/rust/templates/layer-check.sh` lists every violation of §3–4 and of status literals (exit 1). It runs in `verify` and in CI ([templates/rust-ci.yml](templates/rust-ci.yml)). For an existing repo, run it once and turn the list into that repo's own "align structure" issue.

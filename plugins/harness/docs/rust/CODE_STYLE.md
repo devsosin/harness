@@ -24,16 +24,16 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 
 Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
-- **Status values are enums with `sqlx::Type`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`), and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). Never write a status string in SQL (`WHERE status = 'paid'`) — CI greps for it ([templates/rust-ci.yml](templates/rust-ci.yml)). Migrations are the exception (types, defaults, `CHECK`, partial indexes).
+- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3). Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
 - One test per such enum proves its spelling matches the DB ([templates/db_enum_test.rs](templates/db_enum_test.rs)).
 - If a query is slow without the literal, add an index where it is needed; do not inline the value.
-- Where each constant lives:
+- Where each constant lives — **by owner, not by user**:
 
   | Value | Place |
   |---|---|
-  | statuses, kinds | enum in the domain's `types.rs` |
-  | used by one domain (limits, page sizes, reserved ids) | `src/<domain>/constants.rs` |
-  | used by two or more domains | `src/constants.rs` — move it there when the second domain needs it (in a workspace: the shared `core` crate) |
+  | statuses, kinds | enum in the owning domain's `types.rs` |
+  | owned by one domain (limits, page sizes, reserved ids) | `src/<domain>/constants.rs` — stays there when other domains use it; they import it (`use crate::<domain>::constants::X`) |
+  | decided and maintained jointly by two or more domains (no single owner) | `src/constants.rs` (in a workspace: the `core` crate) |
   | error codes | `errors.rs` |
   | times (timeouts, intervals, TTLs) | `Duration` constants named by purpose: `const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);` |
 
@@ -93,7 +93,7 @@ A plain comment followed by a blank line is a section heading (e.g. `// --------
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
 - Before renaming, moving or deleting a public item, find its references with rust-analyzer (LSP "find references") if it is installed, then grep for what LSP cannot see (macro input, SQL files, docs, other repos).
-- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, status literal grep, `code-order` script.
+- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, [templates/layer-check.sh](templates/layer-check.sh) (layer boundaries, module names, status literals), `code-order` script.
 
 ## 9. Macros
 
