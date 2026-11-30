@@ -44,24 +44,22 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
-      # §2: status values reach SQL only as bind parameters. Migrations are not searched.
-      # Add the column names your repo uses for statuses.
-      - name: No status literals in SQL
-        run: |
-          if grep -rniE --include='*.rs' --include='*.sql' \
-              "\b(status|state|kind)\s*(=|<>|!=|in\s*\()\s*'" src crates 2>/dev/null; then
-            echo "::error::Bind the enum (.bind(Status::X)) instead of writing status strings in SQL (CODE_STYLE §2)"
-            exit 1
-          fi
-
-      # Item order (§7). Pin `ref` to a harness tag or commit for reproducible runs.
-      - name: Fetch code-order script
+      # Harness scripts. Pin `ref` to a harness tag or commit for reproducible runs.
+      - name: Fetch harness scripts
         uses: actions/checkout@v4
         with:
           repository: devsosin/harness
           ref: main
           path: .harness
-          sparse-checkout: plugins/harness/skills/code-order/scripts
+          sparse-checkout: |
+            plugins/harness/skills/code-order/scripts
+            plugins/harness/docs/rust/templates
+
+      # Layer boundaries, module names, status literals in SQL (CLEAN_ARCHITECTURE §3–4, CODE_STYLE §2).
+      - name: Layer check
+        run: bash .harness/plugins/harness/docs/rust/templates/layer-check.sh
+
+      # Item order (§7).
 
       # Add the existing directories among tests, examples, benches.
       - name: Item order
