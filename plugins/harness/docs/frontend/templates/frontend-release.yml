@@ -2,8 +2,13 @@
 # (develop → deploy) is merged. Copy to .github/workflows/release.yml, with templates/Dockerfile at the root.
 # Same naming as the Rust templates: one image per target (recorded in CLAUDE.md "## Deploy"), tag = git tree
 # hash, so frontend-cd.yml finds the image from the production branch.
-# Settings → Secrets and variables → Actions: variable DOCKERHUB_USERNAME, secret DOCKERHUB_TOKEN (Read & Write),
-# and per target a variable with its public build values, e.g. MALL_BUILD_ENV = "VITE_API_BASE=/api VITE_SITE=mall".
+# Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
+# is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Value
+#   DOCKERHUB_USERNAME    variable  Docker Hub account or org name (public)
+#   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
+#   <TARGET>_BUILD_ENV    variable  per target, public build values (VITE_* / NEXT_PUBLIC_*), e.g. MALL_BUILD_ENV =
+#                                   "VITE_API_BASE=/api VITE_SITE=mall". They end up in the bundle: never a secret here.
 name: release
 
 on:

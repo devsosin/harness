@@ -2,6 +2,7 @@
 # Runs on release PRs (develop → deploy) only, like the Rust template; work PRs into develop are checked
 # locally with verify. After the merge, frontend-release.yml builds images; the deploy → production branch
 # (main or master) merge runs frontend-cd.yml.
+# Actions settings: none.
 name: frontend
 
 on:

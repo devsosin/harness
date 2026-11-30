@@ -4,11 +4,18 @@
 # recorded in CLAUDE.md "## Deploy"). PRs into it run nothing — the deploy PR already ran CI.
 # The server keeps compose.prod.yaml and .env in DEPLOY_DIR; this job never copies them.
 # When either changes, apply it on the server by hand before merging into the production branch.
-# Private Docker Hub repo: run `docker login` once on the server with a Read-only access token
-# (a separate token from the Actions one). Public repo: no login.
-# Secrets: DOCKERHUB_TOKEN (variable DOCKERHUB_USERNAME), EC2_HOST, EC2_USER, EC2_SSH_KEY (private key
-# whose public half is in the server's authorized_keys), EC2_KNOWN_HOSTS (`ssh-keyscan <host>` output,
-# checked once, so the host key is pinned).
+# Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
+# is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Value
+#   DOCKERHUB_USERNAME    variable  Docker Hub account or org name (public)
+#   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
+#   EC2_HOST              secret    server host name or IP
+#   EC2_USER              secret    SSH user
+#   EC2_SSH_KEY           secret    private key whose public half is in the server's authorized_keys
+#   EC2_KNOWN_HOSTS       secret    `ssh-keyscan <host>` output, checked once, so the host key is pinned
+# IMAGES, DEPLOY_DIR, WAIT_SEC, PRE_DEPLOY are not Actions settings: edit them in `env:` below.
+# Not an Actions setting — manual, once, on the server: for a private Docker Hub repo, `docker login` with a
+# separate Read-only access token (public repo: no login).
 # Alternative without port 22: AWS SSM Run Command with an OIDC role (aws-actions/configure-aws-credentials).
 name: cd
 

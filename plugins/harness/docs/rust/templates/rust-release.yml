@@ -4,8 +4,13 @@
 # Image: <image>:<tree hash>, one image per deploy unit (names recorded in CLAUDE.md "## Deploy").
 # The tag is always the git tree hash, not the commit sha: it stays the same when deploy is merged into
 # the production branch without other changes, so rust-cd.yml finds this image from there.
-# Settings → Secrets and variables → Actions: variable DOCKERHUB_USERNAME, secret DOCKERHUB_TOKEN
-# (a Docker Hub access token with Read & Write). A missing Docker Hub repo is created on first push.
+# Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
+# is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Value
+#   DOCKERHUB_USERNAME    variable  Docker Hub account or org name (public)
+#   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
+#   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies (same token as rust-ci.yml)
+# A missing Docker Hub repo is created on first push.
 name: release
 
 on:
