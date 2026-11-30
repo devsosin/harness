@@ -8,7 +8,7 @@ Code rules live in the harness language guides — point to them, don't restate:
 
 | Area | Choice |
 |---|---|
-| Language / toolchain | Rust 1.99 (edition 2024), host or Docker `rust:1.99-bookworm` |
+| Language / toolchain | Rust 1.99 (edition 2024), host or Docker `rust:1.99-trixie` |
 | HTTP | Axum + tower-http (trace, CORS, request ID), tokio |
 | DB | PostgreSQL 16, SQLx (compile-time checked queries, `.sqlx/` offline data committed), SQLx migrations |
 | Auth | JWT (HMAC, fixed algorithm) in `HttpOnly` cookies, refresh rotation tracked in DB, CSRF header; Argon2id passwords |

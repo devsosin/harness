@@ -66,7 +66,7 @@ When documents disagree, follow this order and report the conflict instead of si
 
 ## 4. Build & test *(required)*
 
-<Host has no Rust → everything Rust runs in Docker (`rust:1.99-bookworm`). Node <24> and pnpm on the host.> In Git Bash, prefix container paths with `MSYS_NO_PATHCONV=1`.
+<Host has no Rust → everything Rust runs in Docker (`rust:1.99-trixie`). Node <24> and pnpm on the host.> In Git Bash, prefix container paths with `MSYS_NO_PATHCONV=1`.
 
 | Repo | Check (same as `.claude/github-issue.yml` `verify`) |
 |---|---|

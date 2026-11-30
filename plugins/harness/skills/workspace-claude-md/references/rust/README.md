@@ -13,7 +13,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 
 ## Common to every Rust repo
 
-- **Toolchain**: Rust 1.99 (edition 2024), host or Docker `rust:1.99-bookworm` (check `cargo --version`; without host Rust, write Docker commands).
+- **Toolchain**: Rust 1.99 (edition 2024), host or Docker `rust:1.99-trixie` (check `cargo --version`; without host Rust, write Docker commands).
 - **Code rules**: write only one line in CLAUDE.md pointing to them, plus this repo's exceptions — never copy rule text:
   `Code rules: harness docs/rust/CODE_STYLE.md and CLEAN_ARCHITECTURE.md (docs/REPO_ARCHITECTURE.md wins for layout). Exceptions: <none | …>.`
 - **Lints**: if `Cargo.toml` has no `[lints]` (or `[workspace.lints]`) table and there is no `clippy.toml`, **suggest** applying harness `docs/rust/templates/lints.toml`, `clippy.toml` and `rust-ci.yml` (the comments in each say how, including the workspace form). It changes the repo's code checks, so it goes through the repo's issue/PR flow after the user agrees; CLAUDE.md does not wait for it.
