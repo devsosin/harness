@@ -26,6 +26,8 @@ permissions:
 env:
   IMAGES: docker.io/<namespace>/<image> # the matrix images in release.yml, space separated
   DEPLOY_DIR: app # on the server, relative to the EC2_USER home
+  WAIT_SEC: 120 # how long every service with a healthcheck has to become healthy
+  PRE_DEPLOY: "" # optional: a script in DEPLOY_DIR run first, e.g. ./backup-db.sh; failure stops the deploy
 
 jobs:
   deploy:
@@ -54,7 +56,14 @@ jobs:
             }
           done
 
-      - name: Pull and restart on the server
+      # On the server: run PRE_DEPLOY, record the tag in .tags (the previous one in .tags.prev), pull,
+      # up -d, then wait until no service is unhealthy, restarting or exited non-zero and every
+      # healthcheck says healthy. Otherwise roll back to .tags.prev and fail the job.
+      # Rollback restores images, not the schema: migrations of the failed release stay applied, so keep
+      # migrations backward compatible (add, don't drop/rename) or restore the PRE_DEPLOY backup by hand.
+      # Services without a healthcheck count as up once running; add one (or an HTTP check) to gate them.
+      # A manual compose command on the server: `set -a; . ./.tags; set +a` first, for TAG.
+      - name: Deploy on the server
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
@@ -66,10 +75,43 @@ jobs:
           install -m 600 /dev/null ~/.ssh/id_deploy
           printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id_deploy "$EC2_USER@$EC2_HOST" "
-            set -e
-            cd $DEPLOY_DIR
-            export TAG=$TAG
-            docker compose -f compose.prod.yaml pull
-            docker compose -f compose.prod.yaml up -d
-          "
+          # ssh joins its arguments into one string, so quote them (an empty PRE_DEPLOY stays '').
+          ssh -i ~/.ssh/id_deploy "$EC2_USER@$EC2_HOST" \
+            "bash -s -- $(printf '%q ' "$DEPLOY_DIR" "$TAG" "$WAIT_SEC" "$PRE_DEPLOY")" <<'SCRIPT'
+          set -uo pipefail
+          dir=$1 tag=$2 wait_sec=$3 pre=$4
+          cd "$dir" || exit 1
+          compose() { docker compose -f compose.prod.yaml "$@"; }
+          use_tags() { set -a; . ./.tags; set +a; }
+          # 0 ready, 1 still starting, 2 failed
+          state() {
+            compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' | awk -F'|' '
+              ($2 == "exited" && $4 != 0) || $2 == "restarting" || $3 == "unhealthy" { print "failed: " $0; f = 1 }
+              $2 == "created" || $3 == "starting" { w = 1 }
+              END { exit f ? 2 : (w ? 1 : 0) }'
+          }
+          wait_ready() {
+            local end=$((SECONDS + wait_sec)) s
+            while :; do
+              state; s=$?
+              [ "$s" -eq 0 ] && return 0
+              [ "$s" -eq 2 ] && return 1
+              [ "$SECONDS" -ge "$end" ] && { echo "not healthy after ${wait_sec}s"; return 1; }
+              sleep 3
+            done
+          }
+          if [ -n "$pre" ]; then "$pre" || { echo "::error::PRE_DEPLOY failed, nothing changed"; exit 1; }; fi
+          [ -f .tags ] && cp .tags .tags.prev
+          echo "TAG=$tag" > .tags
+          use_tags
+          if compose pull && compose up -d && wait_ready; then echo "deployed $tag"; exit 0; fi
+          echo "::error::deploy of $tag failed"
+          compose ps -a
+          if [ -f .tags.prev ]; then
+            cp .tags.prev .tags
+            use_tags
+            echo "rolling back to $TAG"
+            compose up -d && wait_ready || echo "::error::rollback to $TAG is not healthy either"
+          fi
+          exit 1
+          SCRIPT

@@ -1,6 +1,6 @@
 # Moving mode 3 to a server
 
-Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash (never asked; image names and the production branch are asked and recorded per repo), and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. This file and `.env` stay on the server and are updated by hand. For a manual `docker compose` there, set `TAG` to the running one (`docker compose -f compose.prod.yaml images`).
+Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash (never asked; image names and the production branch are asked and recorded per repo), and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. This file and `.env` stay on the server and are updated by hand. `cd.yml` keeps the running tag in `.tags` there; for a manual `docker compose`, load it first: `set -a; . ./.tags; set +a`.
 
 ## `compose.prod.yaml`
 
