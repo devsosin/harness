@@ -45,7 +45,7 @@ services:
       interval: 2s
       retries: 30
   rust:
-    build: { context: ., dockerfile: dev.Dockerfile }   # rust:1.99-bookworm + rustfmt, clippy, sqlx-cli
+    build: { context: ., dockerfile: dev.Dockerfile }   # rust:1.99-trixie + rustfmt, clippy, sqlx-cli
     working_dir: /workspace/app
     command: sleep infinity
     depends_on: { db: { condition: service_healthy } }
@@ -71,7 +71,7 @@ volumes:
 `dev.Dockerfile`:
 
 ```dockerfile
-FROM rust:1.99-bookworm
+FROM rust:1.99-trixie
 ARG SQLX_CLI_VERSION=0.9.0
 RUN rustup component add rustfmt clippy \
  && cargo install sqlx-cli --version ${SQLX_CLI_VERSION} --locked --no-default-features --features postgres,rustls \
@@ -83,7 +83,7 @@ Without a compose file (quick check of one crate):
 
 ```bash
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/w" -w /w -v cargo-registry:/usr/local/cargo/registry \
-  -e SQLX_OFFLINE=true rust:1.99-bookworm cargo test -p <crate>
+  -e SQLX_OFFLINE=true rust:1.99-trixie cargo test -p <crate>
 ```
 
 ## Database for tests
