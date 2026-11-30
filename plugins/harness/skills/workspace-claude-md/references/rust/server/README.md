@@ -14,8 +14,8 @@ Code rules live in the harness language guides — point to them, don't restate:
 | Auth | JWT (HMAC, fixed algorithm) in `HttpOnly` cookies, refresh rotation tracked in DB, CSRF header; Argon2id passwords |
 | Errors | one app error type → JSON `{ error: { code, message, fieldErrors, requestId } }`; no SQL/stack traces in responses |
 | Config | environment variables only (`.env` locally, SSM Parameter Store in production) |
-| External APIs | one adapter crate or module per provider (`reqwest`), normalized to internal types; mocked in tests |
-| AI / LLM | an adapter per provider behind a trait (OpenAI, Gemini, Anthropic HTTP APIs via `reqwest`), structured output parsed with `serde` and validated before use; prompts and model config outside handlers. No separate Python service. |
+| External APIs | one module per provider under `src/integrations/<provider>/` (`reqwest` only there), normalized to internal types; mocked in tests |
+| AI / LLM | one `integrations/<provider>/` module per provider behind a trait (OpenAI, Gemini, Anthropic HTTP APIs via `reqwest`), structured output parsed with `serde` and validated before use; prompts and model config outside handlers. No separate Python service. |
 | Tests | unit + `#[sqlx::test]` integration + HTTP contract tests (`tower::ServiceExt::oneshot`) |
 | Lint / format | `cargo fmt`, `cargo clippy --all-targets -- -D warnings` with harness `templates/lints.toml` + `clippy.toml` (workspace: `--workspace`) |
 | Image | multi-stage Dockerfile → `debian:trixie-slim` runtime; migrations are not run by the image |
@@ -35,13 +35,13 @@ Workspace context: this repo is `<folder>/` in the `<workspace>` workspace; see 
 
 ## Structure
 
-- `src/http/` — router, extractors, middleware, error → response mapping
-- `src/<domain>/` — one module per domain: handlers (thin) → service (use cases) → repository (SQL)
-- `src/integrations/<provider>/` — external API and AI adapters
-- `src/config.rs` — env loading; fail fast on missing keys
-- `migrations/` — SQLx migrations (never edit an applied one)
-- `tests/` — integration and HTTP contract tests
-- Code rules: harness `docs/rust/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md`. Exceptions: <none | …>.
+Names follow harness `CLEAN_ARCHITECTURE.md` §3 — no folder map here; grep by these names.
+
+- `src/<domain>/` — `handler` → `usecase` → `repository` (sqlx only in `repository/` and `db/`), plus `types.rs`, `constants.rs`
+- `src/db/` — pool, `Tx`, `begin`; `src/support/` — shared helpers; `src/integrations/<provider>/` — external API and AI clients
+- `migrations/` — SQLx migrations (never edit an applied one); `tests/` — integration and HTTP contract tests
+
+<Code rules + Checks snippet from rust/README.md>
 
 ## API
 

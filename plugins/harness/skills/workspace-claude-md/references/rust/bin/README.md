@@ -9,6 +9,7 @@ For programs started by a scheduler, a container or a person, without an HTTP AP
 - **Exit codes**: `0` success; non-zero on failure so the scheduler or container restarts or alerts. Write which codes mean what if more than one.
 - **Retries**: only idempotent or reconcilable steps; bounded attempts with backoff; an unknown outcome of a state change is reported, never retried blindly (CODE_STYLE §5).
 - **Shutdown**: on SIGTERM finish or abandon the current unit safely; say which.
+- **Layout names**: external clients in `src/integrations/<provider>/`, shared helpers in `src/support/` (CLEAN_ARCHITECTURE §3).
 - **Real external calls** (sales channels, messaging, payment): confirm with the user before running against them.
 
 ## Template

@@ -102,6 +102,7 @@ Turn the issue's "Done when" and "Work" into a test list. Each test proves at le
 ## 4. Implement
 
 - Change **only the issue's scope.** Do not fix other problems you find; note them and at the end create issues with the github-issue skill or tell the user. Mixed-scope PRs are hard to review and to revert.
+- **Rust: search before creating.** Before adding a constant, helper or external client, look for one as CLEAN_ARCHITECTURE §8 "Finding things" says (`src/<domain>/constants.rs`, `src/constants.rs`, `src/support/`, `src/integrations/`); add to the owner's file instead of making a second copy.
 - Follow the language guides (CODE_STYLE, CLEAN_ARCHITECTURE). Where the guide and existing code differ, align **only the code this issue covers**; no sweeping edits of surrounding code.
 - Commit per unit of work in the github-pr skill §2 format (`<type>: <summary> (<issue ID>)` + body + `Refs #N`). Add files by path.
 - Regenerate generated files **with their tools** per the repo docs and commit them together (1.5).
@@ -112,7 +113,7 @@ Turn the issue's "Done when" and "Work" into a test list. Each test proves at le
 ## 5. Verify
 
 0. If the default branch moved during the work (`git fetch`, then `git log HEAD..origin/<default>`), merge it first and **re-measure the baseline** — the 1.7 numbers belong to the old default branch. Put the new numbers in the PR body's "Baseline".
-1. Every `verify` command (if none, the language guide's defaults — Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). If `code_order` exists, also run `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill and keep it as a separate `style:` commit).
+1. Every `verify` command (if none, the language guide's defaults — Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). If `code_order` exists, also run `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill and keep it as a separate `style:` commit). Rust repos: also `bash ${CLAUDE_SKILL_DIR}/../../docs/rust/templates/layer-check.sh` from the repo root (must exit 0; violations in code this issue did not touch go on the "found, not fixed" list, §4).
 2. Compare with the 1.7 baseline — zero newly failing tests, and test count changes match the intent (per-kind bars in the references).
 3. Go through "Done when" one by one and record "passing evidence (test name, command output)" or "not verified (reason)".
 4. Read `git diff <default>...HEAD` from start to end — unintended changes, leftover debug code, remaining references to deleted code (`grep`), secrets, hand-made generated files.

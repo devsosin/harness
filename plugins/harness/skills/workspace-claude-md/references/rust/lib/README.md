@@ -8,6 +8,7 @@ For API client libraries and other crates used by other crates or repos. Common 
 - **Doc comments** on every public item, with `# Errors` / `# Panics` where they apply. Turn on the library-only lints commented in `lints.toml` (`missing_docs`, `missing_errors_doc`, `missing_panics_doc`).
 - **Versions and tags**: version in `Cargo.toml` follows semver; each release is a git tag `v<x.y.z>`. Dependents pin a git `rev` (or tag) and commit `Cargo.lock`; they update through their own issue/PR, not by editing this repo.
 - Growing public enums are `#[non_exhaustive]` (CODE_STYLE §2).
+- Providers live in `src/integrations/<provider>/`, shared non-HTTP helpers in `src/support/` (CLEAN_ARCHITECTURE §3) — same names as every Rust repo.
 - Tests that call live services stay `#[ignore]`.
 
 ## Template
