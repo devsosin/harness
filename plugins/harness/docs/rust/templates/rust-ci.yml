@@ -4,6 +4,7 @@
 name: rust
 
 # Runs on release PRs (develop → deploy) only; work PRs into develop are checked locally with verify.
+# After the merge, rust-release.yml builds images; the deploy → main merge runs rust-cd.yml.
 on:
   pull_request:
     branches: [deploy]
