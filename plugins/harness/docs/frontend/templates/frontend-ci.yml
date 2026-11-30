@@ -1,0 +1,29 @@
+# CI for a pnpm frontend repo. Copy to .github/workflows/frontend.yml.
+# Runs on release PRs (develop → deploy) only, like the Rust template; work PRs into develop are checked
+# locally with verify. After the merge, frontend-release.yml builds images; the deploy → production branch
+# (main or master) merge runs frontend-cd.yml.
+name: frontend
+
+on:
+  pull_request:
+    branches: [deploy]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm version from package.json `packageManager`.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build

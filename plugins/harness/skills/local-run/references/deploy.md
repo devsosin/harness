@@ -1,6 +1,6 @@
 # Moving mode 3 to a server
 
-Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash (never asked; image names and the production branch are asked and recorded per repo), and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. This file and `.env` stay on the server and are updated by hand. `cd.yml` keeps the running tag in `.tags` there; for a manual `docker compose`, load it first: `set -a; . ./.tags; set +a`.
+Keep it short in the repo: `compose.prod.yaml` + `deploy/nginx/<domain>.conf` + `deploy/README.md` (the commands below, filled in). Server provisioning and backups are separate work. Rust repos automate image build and deploy with harness `docs/rust/templates/rust-release.yml` + `rust-cd.yml`: images are tagged by git tree hash (never asked; image names and the production branch are asked and recorded per repo), and `cd.yml` runs `TAG=<tree> docker compose -f compose.prod.yaml pull && up -d` on the server. Frontends use harness `docs/frontend/templates/` the same way: a files-only image per target, copied into `web/<target>/releases/<tag>` with `current` swapped by `copy-assets.sh`, so nginx is never restarted. This file and `.env` stay on the server and are updated by hand. `cd.yml` keeps the running tag in `.tags` there; for a manual `docker compose`, load it first: `set -a; . ./.tags; set +a`.
 
 ## `compose.prod.yaml`
 
@@ -30,7 +30,7 @@ services:
     ports: ["80:80", "443:443"]
     volumes:
       - ./deploy/nginx:/etc/nginx/conf.d:ro
-      - ./web-dist:/usr/share/nginx/html:ro     # `pnpm build` output
+      - ./web:/srv/web:ro                       # frontend releases, web/<target>/current (copy-assets.sh)
       - certbot-www:/var/www/certbot:ro
       - letsencrypt:/etc/letsencrypt:ro
     depends_on: [api]
@@ -60,7 +60,7 @@ server {
   ssl_certificate_key /etc/letsencrypt/live/<domain>/privkey.pem;
 
   location /api/ { proxy_pass http://api:8080; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
-  location / { root /usr/share/nginx/html; try_files $uri /index.html; }   # SPA fallback
+  location / { root /srv/web/<target>/current; try_files $uri /index.html; }   # SPA fallback
 }
 ```
 
