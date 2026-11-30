@@ -1,6 +1,10 @@
 # CI for CODE_STYLE.md. Copy to .github/workflows/rust.yml.
 # Needs templates/lints.toml in Cargo.toml and templates/clippy.toml at the root.
 # --workspace also works for a single crate, so the same file fits both.
+# Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
+# is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Value
+#   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies: fine-grained token, Contents: Read on those repos
 name: rust
 
 # Runs on release PRs (develop → deploy) only; work PRs into develop are checked locally with verify.

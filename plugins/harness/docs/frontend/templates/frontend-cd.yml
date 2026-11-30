@@ -3,9 +3,18 @@
 # nginx keeps running. Copy to .github/workflows/cd.yml and replace <production-branch> (main or master,
 # recorded in CLAUDE.md "## Deploy"). PRs into it run nothing — the deploy PR already ran CI.
 # The server keeps copy-assets.sh, compose.prod.yaml, nginx config and .env in DEPLOY_DIR; this job copies none.
-# Private Docker Hub repo: `docker login` once on the server with a Read-only access token. Public: no login.
-# Secrets: DOCKERHUB_TOKEN (variable DOCKERHUB_USERNAME), EC2_HOST, EC2_USER, EC2_SSH_KEY, EC2_KNOWN_HOSTS
-# (`ssh-keyscan <host>` output, checked once) — the same keys as the Rust cd.yml.
+# Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
+# is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Value
+#   DOCKERHUB_USERNAME    variable  Docker Hub account or org name (public)
+#   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
+#   EC2_HOST              secret    server host name or IP
+#   EC2_USER              secret    SSH user
+#   EC2_SSH_KEY           secret    private key whose public half is in the server's authorized_keys
+#   EC2_KNOWN_HOSTS       secret    `ssh-keyscan <host>` output, checked once, so the host key is pinned
+# Same settings as the Rust cd.yml. TARGETS, DEPLOY_DIR and the other `env:` values below are not Actions settings.
+# Not an Actions setting — manual, once, on the server: for a private Docker Hub repo, `docker login` with a
+# separate Read-only access token (public repo: no login).
 name: cd
 
 on:
