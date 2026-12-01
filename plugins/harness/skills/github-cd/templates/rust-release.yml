@@ -1,14 +1,16 @@
-# Builds the files-only images on GitHub's runner and pushes to Docker Hub when a release PR
-# (develop → deploy) is merged. Copy to .github/workflows/release.yml, with templates/Dockerfile at the root.
-# Same naming as the Rust templates: one image per target (recorded in CLAUDE.md "## Deploy"), tag = git tree
-# hash, so frontend-cd.yml finds the image from the production branch.
+# Builds the repo's Dockerfile on GitHub's runner and pushes to Docker Hub when a release PR
+# (develop → deploy) is merged. The server never builds; it only pulls (compose-cd.yml).
+# Copy to .github/workflows/release.yml, with rust.Dockerfile at the repo root as Dockerfile.
+# Image: <image>:<tree hash>, one image per deploy unit (names recorded in CLAUDE.md "## Deploy").
+# The tag is always the git tree hash, not the commit sha: it stays the same when deploy is merged into
+# the production branch without other changes, so cd.yml (compose-cd.yml) finds this image from there.
 # Settings → Secrets and variables → Actions. Kind decides the context the workflow reads: a variable
 # is read as vars.NAME, a secret as secrets.NAME — registering a variable as a secret leaves vars.NAME empty.
 #   Name                  Kind      Value
 #   DOCKERHUB_USERNAME    variable  Docker Hub account or org name (public)
 #   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
-#   <TARGET>_BUILD_ENV    variable  per target, public build values (VITE_* / NEXT_PUBLIC_*), e.g. MALL_BUILD_ENV =
-#                                   "VITE_API_BASE=/api VITE_SITE=mall". They end up in the bundle: never a secret here.
+#   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies (same token as rust-ci.yml)
+# A missing Docker Hub repo is created on first push.
 name: release
 
 on:
@@ -23,13 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # One entry per target; images and targets must match TARGETS in cd.yml.
+        # One entry per deploy unit (workspace: add worker); images must match IMAGES in cd.yml.
         include:
-          - target: mall
+          - bin: api
             image: docker.io/<namespace>/<image> # lowercase
-            build: pnpm --filter mall build # single-app repo: pnpm build
-            out: apps/mall/dist # Next.js export: <app>/out
-            build_env: ${{ vars.MALL_BUILD_ENV }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,13 +48,16 @@ jobs:
         with:
           context: .
           build-args: |
-            BUILD_CMD=${{ matrix.build }}
-            OUT_DIR=${{ matrix.out }}
-            BUILD_ENV=${{ matrix.build_env }}
+            BIN=${{ matrix.bin }}
+            REVISION=${{ github.sha }}
           tags: ${{ steps.img.outputs.ref }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+          # Private git dependencies: uncomment. WORKSPACE_REPOS_TOKEN is a fine-grained token with
+          # Contents: Read on those repos only. Passed as a BuildKit secret, so it never enters a layer.
+          # secrets: |
+          #   netrc=machine github.com login x-access-token password ${{ secrets.WORKSPACE_REPOS_TOKEN }}
           push: true
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          cache-from: type=gha,scope=${{ matrix.bin }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.bin }}

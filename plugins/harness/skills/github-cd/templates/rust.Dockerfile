@@ -1,4 +1,4 @@
-# Release image for one binary, built by rust-release.yml. Copy to the repo root.
+# Release image for one binary, built by rust-release.yml. Copy to the repo root as Dockerfile.
 # Add a .dockerignore with at least: target, .git, .env* (secrets must never enter the image).
 # Workspace: one image per deploy unit, BIN = the member's binary name (--build-arg BIN=api).
 # shortcut: dependencies rebuild on every release (COPY . . busts the layer cache); add cargo-chef if releases get slow.

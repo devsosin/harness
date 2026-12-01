@@ -1,0 +1,175 @@
+# Deploys on push to the production branch (the deploy → production merge): pulls the images the release
+# workflow pushed to Docker Hub and restarts with docker compose. Nothing is built on the server.
+# Used for Rust services and for a frontend served by its own nginx image (frontend-nginx.Dockerfile).
+# Copy to .github/workflows/cd.yml and replace <production-branch> (main or master, recorded in CLAUDE.md
+# "## Deploy"). PRs into it run nothing — the deploy PR already ran CI.
+# The server keeps compose.prod.yaml and .env in DEPLOY_DIR; this job never copies them.
+# When either changes, apply it on the server by hand before merging into the production branch.
+# Release order: merge every PR to ship into develop *before* the develop → deploy PR (a later merge needs
+# another release PR); the production branch holds only deploy merges (any other commit changes the tree
+# hash, and no image has that tag); re-running release overwrites the same tree-hash tag, so a redeploy
+# always re-pulls.
+#
+# Settings → Secrets and variables → Actions (or the server's Environment, see "Several servers").
+# Kind decides the context the workflow reads: a variable is read as vars.NAME, a secret as secrets.NAME —
+# registering a variable as a secret leaves vars.NAME empty.
+#   Name                  Kind      Scope               Value
+#   DOCKERHUB_USERNAME    variable  repo                Docker Hub account or org name (public)
+#   DOCKERHUB_TOKEN       secret    repo                Docker Hub access token, Read & Write
+#   EC2_HOST              secret    repo / Environment  server host name or IP
+#   EC2_USER              secret    repo / Environment  SSH user
+#   EC2_SSH_KEY           secret    repo / Environment  private key whose public half is in the server's authorized_keys
+#   EC2_KNOWN_HOSTS       secret    repo / Environment  `ssh-keyscan <host>` output, checked once, so the host key is pinned
+#   DEPLOY_DIR            variable  repo / Environment  optional, default `app`: directory on the server, relative to the EC2_USER home
+#   DOCKER_SUDO           variable  repo / Environment  optional, `true` when docker needs sudo there (runs `sudo -n docker`: fails, never prompts)
+#   AWS_ROLE_ARN          variable  repo / Environment  optional: SSH closed to the world → open port 22 for this runner only (AWS OIDC)
+#   AWS_REGION            variable  repo / Environment  with AWS_ROLE_ARN
+#   EC2_SG_ID             variable  repo / Environment  with AWS_ROLE_ARN: the server's security group
+# IMAGES, WAIT_SEC, PRE_DEPLOY are not Actions settings: edit them in `env:` below.
+# Manual, once, on the server: for a private Docker Hub repo, `docker login` with a separate Read-only
+# access token (`sudo docker login` when DOCKER_SUDO is true — the credentials must be root's). Public repo: no login.
+name: cd
+
+on:
+  push:
+    branches: [<production-branch>] # main or master
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # AWS OIDC option only; remove when AWS_ROLE_ARN is not used
+
+env:
+  IMAGES: docker.io/<namespace>/<image> # the matrix images in release.yml, space separated
+  WAIT_SEC: 120 # how long every service with a healthcheck has to become healthy
+  PRE_DEPLOY: "" # optional: a script in DEPLOY_DIR run first, e.g. ./backup-db.sh; failure stops the deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Several servers (e.g. partner servers): one GitHub Environment per server holding its EC2_* secrets
+    # and DEPLOY_DIR / DOCKER_SUDO / AWS_* variables, then uncomment. The OIDC sub becomes :environment:<name>.
+    # strategy:
+    #   fail-fast: false
+    #   matrix:
+    #     server: [<env-a>, <env-b>]
+    # environment: ${{ matrix.server }}
+    env:
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || 'app' }}
+      DOCKER_SUDO: ${{ vars.DOCKER_SUDO || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag
+        id: tag
+        run: echo "tag=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The production branch must hold exactly what release.yml built from deploy; otherwise no image has this tag.
+      - name: Images exist
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          for image in $IMAGES; do
+            docker manifest inspect "${image}:${TAG}" > /dev/null || {
+              echo "::error::No image ${image}:${TAG}. Merge deploy into the production branch with no other changes, after release.yml finished."
+              exit 1
+            }
+          done
+
+      # AWS OIDC option: allow this runner's IP on port 22 for the job, removed in "Close SSH" even on failure or cancel.
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: vars.AWS_ROLE_ARN != ''
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Open SSH for this runner
+        if: vars.AWS_ROLE_ARN != ''
+        env:
+          SG: ${{ vars.EC2_SG_ID }}
+          DESC: gha-${{ github.event.repository.name }}-${{ github.run_id }}
+        run: |
+          ip=$(curl -fsS https://checkip.amazonaws.com)
+          echo "RUNNER_IP=$ip" >> "$GITHUB_ENV"
+          aws ec2 authorize-security-group-ingress --group-id "$SG" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$ip/32,Description=$DESC}]"
+
+      # On the server: wait for the server-wide lock, run PRE_DEPLOY, record the tag in .tags (the previous one
+      # in .tags.prev), pull, up -d, then wait until no service is unhealthy, restarting or exited non-zero and
+      # every healthcheck says healthy. Otherwise roll back to .tags.prev and fail the job.
+      # Rollback restores images, not the schema: migrations of the failed release stay applied, so keep
+      # migrations backward compatible (add, don't drop/rename) or restore the PRE_DEPLOY backup by hand.
+      # Services without a healthcheck count as up once running; add one (or an HTTP check) to gate them.
+      # A manual compose command on the server: `set -a; . ./.tags; set +a` first, for TAG.
+      - name: Deploy on the server
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 /dev/null ~/.ssh/id_deploy
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # ssh joins its arguments into one string, so quote them (an empty PRE_DEPLOY stays '').
+          ssh -i ~/.ssh/id_deploy "$EC2_USER@$EC2_HOST" \
+            "bash -s -- $(printf '%q ' "$DEPLOY_DIR" "$TAG" "$WAIT_SEC" "$PRE_DEPLOY" "$DOCKER_SUDO")" <<'SCRIPT'
+          set -uo pipefail
+          dir=$1 tag=$2 wait_sec=$3 pre=$4 sudo=$5
+          cd "$dir" || exit 1
+          # Concurrency groups are per repo; this lock serializes every deploy into the same DEPLOY_DIR.
+          exec 9> .deploy.lock
+          flock -n 9 || { echo "waiting for another deploy in $dir"; flock 9; }
+          if [ "$sudo" = true ]; then docker() { sudo -n docker "$@"; }; fi
+          compose() { docker compose -f compose.prod.yaml "$@"; }
+          use_tags() { set -a; . ./.tags; set +a; }
+          # 0 ready, 1 still starting, 2 failed
+          state() {
+            compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' | awk -F'|' '
+              ($2 == "exited" && $4 != 0) || $2 == "restarting" || $3 == "unhealthy" { print "failed: " $0; f = 1 }
+              $2 == "created" || $3 == "starting" { w = 1 }
+              END { exit f ? 2 : (w ? 1 : 0) }'
+          }
+          wait_ready() {
+            local end=$((SECONDS + wait_sec)) s
+            while :; do
+              state; s=$?
+              [ "$s" -eq 0 ] && return 0
+              [ "$s" -eq 2 ] && return 1
+              [ "$SECONDS" -ge "$end" ] && { echo "not healthy after ${wait_sec}s"; return 1; }
+              sleep 3
+            done
+          }
+          if [ -n "$pre" ]; then "$pre" || { echo "::error::PRE_DEPLOY failed, nothing changed"; exit 1; }; fi
+          [ -f .tags ] && cp .tags .tags.prev
+          echo "TAG=$tag" > .tags
+          use_tags
+          if compose pull && compose up -d && wait_ready; then echo "deployed $tag"; exit 0; fi
+          echo "::error::deploy of $tag failed"
+          compose ps -a
+          if [ -f .tags.prev ]; then
+            cp .tags.prev .tags
+            use_tags
+            echo "rolling back to $TAG"
+            compose up -d && wait_ready || echo "::error::rollback to $TAG is not healthy either"
+          fi
+          exit 1
+          SCRIPT
+
+      - name: Close SSH for this runner
+        if: always() && vars.AWS_ROLE_ARN != '' && env.RUNNER_IP != ''
+        env:
+          SG: ${{ vars.EC2_SG_ID }}
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$SG" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$RUNNER_IP/32}]"
