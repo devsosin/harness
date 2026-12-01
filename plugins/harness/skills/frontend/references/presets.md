@@ -33,7 +33,7 @@ Record the choice and the reason in `docs/product/TechStack.md` and the repo CLA
 | Mocks / tests | MSW (shared by dev and tests), Vitest + React Testing Library + user-event (jsdom), Playwright (desktop 1280 + mobile 375) |
 | Lint / format | ESLint flat config (typescript-eslint strict, react-hooks, jsx-a11y, TanStack plugins) + Prettier |
 | PWA | `vite-plugin-pwa` (`generateSW`), app shell only |
-| Deploy | files-only Docker image (`/dist`) copied out on the server, served by nginx (`/api` proxied to the backend) — harness `docs/frontend/templates/` |
+| Deploy | files-only Docker image (`/dist`) copied out on the server, served by nginx (`/api` proxied to the backend) — the `harness:github-cd` skill |
 
 Details: vite-spa.md.
 

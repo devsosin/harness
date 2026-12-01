@@ -18,8 +18,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 - **Lints**: if `Cargo.toml` has no `[lints]` (or `[workspace.lints]`) table and there is no `clippy.toml`, **suggest** applying harness `docs/rust/templates/lints.toml`, `clippy.toml` and `rust-ci.yml` (the comments in each say how, including the workspace form). It changes the repo's code checks, so it goes through the repo's issue/PR flow after the user agrees; CLAUDE.md does not wait for it.
 - **Branches**: `develop` is the working line and the GitHub default branch; `deploy` is the checked release candidate whose images get built; the production branch (`main` or `master`, per repo) is what runs in production. Work branches start from `develop` and PRs target `develop`; a release is a PR `develop` → `deploy`, then a PR `deploy` → production branch with no other changes. With `develop` as the default branch, the harness `implement`/`github-pr` skills base on it unchanged and `Closes #N` still closes issues on merge (GitHub closes only on the default branch). For a new repo, create both branches and set the default branch after the user agrees — it is a repo setting.
 - **CI** ([templates/rust-ci.yml](../../../../docs/rust/templates/rust-ci.yml)) runs on PRs into `deploy` only, so it gates each release. PRs into `develop`: run `verify` and `layer-check.sh` locally **before** opening the PR. PRs into `deploy`: after opening, watch the GitHub CI result (`gh pr checks <n> --watch`); on failure fix, push and watch again (github-pr skill §4).
-- **CD** (for repos deployed with docker compose on a server): suggest harness `docs/rust/templates/Dockerfile`, `rust-release.yml` (push to `deploy` → the runner builds the Dockerfile and pushes to Docker Hub, tagged by tree hash) and `rust-cd.yml` (push to the production branch → SSH: optional `PRE_DEPLOY` script such as a DB backup, tag recorded in the server's `.tags`, `docker compose pull && up -d`, wait up to `WAIT_SEC` for healthchecks, on failure roll back to `.tags.prev` and fail the job; the server never builds, and rollback does not undo migrations, so keep them backward compatible). PRs into the production branch run nothing. Actions settings: show the user the table at the top of each workflow template — it says which names are **variables** (read as `vars.*`) and which are **secrets** (`secrets.*`); a variable registered as a secret reads as empty. The server-side `docker login` for a private Docker Hub repo is a manual step listed under that table. The server's `compose.prod.yaml` and `.env` are changed by hand, reviewed, before the `deploy` → production branch merge. Same issue/PR flow as the lints.
-- **Deploy names — ask every time**, for new and already initialized repos alike (no keeping an existing name without asking), and record the answers in the repo CLAUDE.md `## Deploy`: ① Docker Hub namespace and whether the repos are private ② image name per deploy unit (suggest `<namespace>/<repo-name>-<bin>`, lowercase) ③ production branch, `main` or `master`. The templates use these values: `matrix.include` in `release.yml`, `IMAGES` and `branches: [<production-branch>]` in `cd.yml`, `image:` in `compose.prod.yaml`. The image tag is not asked: it is always the git tree hash (`git rev-parse HEAD^{tree}`), the only value the `deploy` push and the production-branch merge share, since their commit shas differ.
+- **CD is not part of init.** Init sets up the branches and CI only and asks nothing about deploys. When a repo needs release images and server deploys, use the `harness:github-cd` skill — it asks the deploy questions, copies the release/cd templates and writes the CLAUDE.md `## Deploy` section.
 - **Checks** (same as `verify` in `.claude/github-issue.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (workspace: `cargo clippy --workspace --all-targets -- -D warnings`), `cargo test` (workspace: `--workspace`), harness `docs/rust/templates/layer-check.sh` (layer boundaries, module names, status literals in SQL; exit 1 lists violations — for an existing repo, turn that list into an "align structure" issue).
 - **Refactoring check order** — cheapest and most exact first:
   1. `cargo clippy` with the template lints (long functions, unwraps, globs …)
@@ -39,15 +38,7 @@ Find before you create: constants, helpers and external clients live under fixed
 
 ## Branches
 
-`develop` (default branch) ← work branches `<type>/<id>-<summary>`; PRs target `develop`. Release: PR `develop` → `deploy`; CI (`.github/workflows/rust.yml`) runs on that PR, and the merge builds images (`release.yml`). Then PR `deploy` → `<main|master>` with no other changes; the merge deploys (`cd.yml`). Update the server's `compose.prod.yaml`/`.env` by hand before that merge.
-
-## Deploy
-
-| Deploy unit | Image (Docker Hub) |
-|---|---|
-| `<bin>` | `docker.io/<namespace>/<image>` (<private | public>) |
-
-Production branch: `<main|master>`. Tag: git tree hash (`git rev-parse HEAD^{tree}`), set by `release.yml`, deployed by `cd.yml`.
+`develop` (default branch) ← work branches `<type>/<id>-<summary>`; PRs target `develop`. Release: PR `develop` → `deploy`; CI (`.github/workflows/rust.yml`) runs on that PR. Then PR `deploy` → `<main|master>` with no other changes.
 
 ## Checks
 

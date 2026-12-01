@@ -20,7 +20,8 @@ Output language: reports to the user follow the user's language; UI copy follows
 | Working in a Next.js repo | [references/nextjs.md](references/nextjs.md) |
 | API wiring, auth, mocks | [references/api-and-mocks.md](references/api-and-mocks.md) |
 | Run modes (mock / existing server / local compose), `.env.example`, deploy prep | the `harness:local-run` skill (`${CLAUDE_SKILL_DIR}/../local-run/SKILL.md`) |
-| CI, release images, deploy to a server (Actions) | harness `docs/frontend/templates/` — `frontend-ci.yml`, `frontend-release.yml`, `frontend-cd.yml`, `Dockerfile`, `copy-assets.sh`; same branches, image names and Actions settings as the Rust templates (variable/secret table at the top of each workflow — show it to the user) (ask and record per the `workspace-claude-md` skill `references/rust/README.md` "Deploy names") |
+| CI (Actions) | harness `docs/frontend/templates/frontend-ci.yml` — same branches as the Rust template |
+| Release images, deploy to a server (Actions), serving mode, API on another domain | the `harness:github-cd` skill (`${CLAUDE_SKILL_DIR}/../github-cd/SKILL.md`) |
 | Writing and running tests | [references/testing.md](references/testing.md) |
 | PWA (install, offline, updates, back button) | [references/pwa.md](references/pwa.md) |
 | Search and AI-answer visibility of public pages | [references/seo-aeo.md](references/seo-aeo.md) |
