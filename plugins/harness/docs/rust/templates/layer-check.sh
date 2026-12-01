@@ -27,8 +27,11 @@ scan() {
   report "$1" "$(grep -nE "$4" $files /dev/null | grep -vE "^[^:]+:[0-9]+:[[:space:]]*//" | grep -vE "${5:-^$}")"
 }
 
-# sqlx only in repository/ and db/; elsewhere only the status enum's derive and #[sqlx(...)] attributes (and #[sqlx::test]).
-scan "sqlx outside repository/db" '/(repository|db)(/|\.rs$)' out '\bsqlx\b' \
+# sqlx only in repository/ and db/ (any depth: src/<domain>/<sub>/repository/, crates/repository/); elsewhere only the
+# status enum's derive and #[sqlx(...)] attributes (and #[sqlx::test]). usecase, workers and errors.rs use db:: aliases.
+# Matches code paths (sqlx::, use sqlx) so log filters like "sqlx=warn" and prose comments are not flagged.
+# shortcut: a string literal containing "sqlx::" is still flagged; strip literals if that shows up in practice.
+scan "sqlx outside repository/db" '/(repository|db)(/|\.rs$)' out '\bsqlx::|\buse[[:space:]]+sqlx\b' \
   ':[[:space:]]*#\[(derive\(.*sqlx::Type|sqlx\(|sqlx::test)'
 
 # HTTP stays in handler/app/http: no axum or StatusCode in usecase, repository, support, or the core/repository crates.

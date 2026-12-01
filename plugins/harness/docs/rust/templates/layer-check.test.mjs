@@ -56,6 +56,47 @@ test('single crate (src/) laid out by the rules passes', () => {
   assert.equal(r.code, 0, r.out);
 });
 
+// Domain-first single crate: src/<domain>/{handler,usecase,repository}/ and sub-domains src/<domain>/<sub>/ (CLEAN_ARCHITECTURE §3).
+const domainFirst = {
+  'src/main.rs': 'fn main() {}\n',
+  'src/orders/handler/create.rs': 'use axum::extract::State;\n',
+  'src/orders/usecase/pay.rs':
+    'use crate::db;\npub async fn pay(pool: &db::Pool) -> Result<(), OrderError> { let mut tx = db::begin(pool).await?; repository::lock_order(&mut tx).await?; tx.commit().await?; Ok(()) }\n',
+  'src/orders/repository/orders.rs':
+    'pub async fn lock_order(c: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> { sqlx::query!("SELECT 1 FOR UPDATE").execute(c).await?; Ok(()) }\n',
+  'src/orders/repository/mod.rs': 'mod orders;\npub use orders::*;\n',
+  'src/orders/refunds/usecase.rs': 'pub async fn refund(tx: &mut db::Tx) -> Result<(), db::Error> { repository::insert(tx).await }\n',
+  'src/orders/refunds/repository.rs': 'pub async fn insert(c: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> { Ok(()) }\n',
+  'src/orders/errors.rs': '#[derive(Debug, thiserror::Error)]\npub enum OrderError {\n    #[error("db")]\n    Db(#[from] db::Error),\n}\n',
+  'src/orders/constants.rs': 'pub const PAGE_SIZE: i64 = 50;\n',
+  'src/db/mod.rs':
+    'pub mod enums;\npub type Pool = sqlx::PgPool;\npub type Tx = sqlx::Transaction<\'static, sqlx::Postgres>;\npub type Error = sqlx::Error;\npub async fn init(c: &mut sqlx::PgConnection) { sqlx::raw_sql("SET TIME ZONE \'UTC\'").execute(c).await; }\n',
+  'src/db/enums.rs': 'macro_rules! string_enum { () => { impl sqlx::Type<sqlx::Postgres> for X {} } }\n',
+  'src/worker/sender.rs': 'pub async fn tick(pool: &db::Pool) -> Result<(), db::Error> { let tx = db::begin(pool).await?; tx.commit().await }\n',
+  'src/telemetry.rs': 'pub fn init() { EnvFilter::new("info,sqlx=warn"); } // keeps sqlx quiet\n',
+};
+
+test('domain-first crate with db:: aliases passes', () => {
+  const r = run(domainFirst);
+  assert.equal(r.code, 0, r.out);
+});
+
+const domainFirstViolations = {
+  'query! in a sub-domain usecase': ['src/orders/refunds/usecase.rs', 'pub async fn f() { sqlx::query!("SELECT 1"); }\n', /refunds\/usecase\.rs:1:.*sqlx/],
+  'sqlx::Error in errors.rs': ['src/orders/errors.rs', 'pub enum OrderError { Db(#[from] sqlx::Error) }\n', /errors\.rs:1:.*sqlx/],
+  'sqlx pool in a worker': ['src/worker/sender.rs', 'pub async fn tick(pool: &sqlx::PgPool) {}\n', /sender\.rs:1:.*sqlx/],
+  'sqlx impl in support/enums.rs': ['src/support/enums.rs', 'impl sqlx::Type<sqlx::Postgres> for X {}\n', /support\/enums\.rs:1:.*sqlx/],
+  'connection init outside db/': ['src/state.rs', 'use sqlx::Executor;\n', /state\.rs:1:.*sqlx/],
+};
+
+for (const [name, [path, body, expected]] of Object.entries(domainFirstViolations)) {
+  test(`domain-first: catches ${name}`, () => {
+    const r = run({ ...domainFirst, [path]: body });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, expected);
+  });
+}
+
 const violations = {
   'sqlx::query! in usecase': ['crates/server/src/orders/usecase.rs', 'pub async fn f() { sqlx::query!("SELECT 1"); }\n', /usecase\.rs:1:.*sqlx/],
   'sqlx type in usecase': ['src/orders/usecase/pay.rs', 'pub async fn f(tx: &mut sqlx::PgConnection) {}\n', /pay\.rs:1:.*sqlx/],
