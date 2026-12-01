@@ -24,7 +24,7 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 
 Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
-- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3). Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
+- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3); a macro that implements `sqlx::Type`/`Encode`/`Decode` by hand (e.g. `string_enum!`) lives in `db/` (`db/enums.rs`). Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
 - One test per such enum proves its spelling matches the DB ([templates/db_enum_test.rs](templates/db_enum_test.rs)).
 - If a query is slow without the literal, add an index where it is needed; do not inline the value.
 - Where each constant lives — **by owner, not by user**:
