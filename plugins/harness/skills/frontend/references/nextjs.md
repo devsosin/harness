@@ -34,7 +34,7 @@ components/  features/<area>/  lib/api/  lib/auth/  mocks/  tests/
 ## Deploy
 
 - Vercel: zero config; set the backend URL env per environment.
-- Static host / nginx: `output: 'export'` → `out/`; nginx serves files (`try_files $uri $uri.html $uri/ =404`), `trailingSlash` set consistently with nginx. Release image and server deploy: harness `docs/frontend/templates/` with `OUT_DIR` = `out`.
+- Static host / nginx: `output: 'export'` → `out/`; nginx serves files (`try_files $uri $uri.html $uri/ =404`), `trailingSlash` set consistently with nginx. Release image and server deploy: the `harness:github-cd` skill with `OUT_DIR` = `out`.
 
 ## Commands
 

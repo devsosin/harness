@@ -46,6 +46,10 @@ harness/
         ├── plan-tasks/                      # /harness:plan-tasks — 저장소별 작업 카드(docs/tasks/)·README 표·요청 시 이슈
         │   ├── SKILL.md
         │   └── assets/task-card.md, tasks-readme.md
+        ├── github-cd/                       # /harness:github-cd — 필요할 때 붙이는 CD: 질문 → release·cd 템플릿 → Actions 설정 표·서버 수동 단계
+        │   ├── SKILL.md
+        │   ├── references/aws-oidc.md(OIDC role·sub 형식·SG 정책)
+        │   └── templates/rust-release.yml, frontend-release.yml, compose-cd.yml, files-cd.yml, copy-assets.sh, *.Dockerfile
         ├── local-run/                       # /harness:local-run — 실행 모드 3가지(mock·remote·local compose)와 배포 준비
         │   ├── SKILL.md
         │   └── references/compose.md(.env.example·Vite 프록시·compose.yaml), deploy.md(운영 compose·nginx·certbot)

@@ -8,7 +8,7 @@
 name: rust
 
 # Runs on release PRs (develop → deploy) only; work PRs into develop are checked locally with verify.
-# After the merge, rust-release.yml builds images; the deploy → production branch (main or master) merge runs rust-cd.yml.
+# With CD set up (harness github-cd skill), the merge builds images and the deploy → production branch merge deploys.
 on:
   pull_request:
     branches: [deploy]
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Private git dependencies: uncomment (same WORKSPACE_REPOS_TOKEN as release.yml, Contents: Read).
+      # Private git dependencies: uncomment (WORKSPACE_REPOS_TOKEN, Contents: Read; release.yml uses the same one).
       # - run: |
       #     git config --global url."https://x-access-token:${{ secrets.WORKSPACE_REPOS_TOKEN }}@github.com/".insteadOf "https://github.com/"
       #     echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"

@@ -1,7 +1,7 @@
 # CI for a pnpm frontend repo. Copy to .github/workflows/frontend.yml.
 # Runs on release PRs (develop → deploy) only, like the Rust template; work PRs into develop are checked
-# locally with verify. After the merge, frontend-release.yml builds images; the deploy → production branch
-# (main or master) merge runs frontend-cd.yml.
+# locally with verify. With CD set up (harness github-cd skill), the merge builds images and the deploy → production
+# branch (main or master) merge deploys.
 # Actions settings: none.
 name: frontend
 
