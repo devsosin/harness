@@ -70,7 +70,8 @@ src/
   http/        shared extractors (validated JSON/query/path), response shapes, middleware
   auth/        authentication, caller extractors, permission scopes
   errors.rs    domain error → HTTP response (status, body) in one place
-  db/          pool and transaction: `Pool`, `Tx` aliases, `begin(&pool) -> Tx` (migrations live at the repository root)
+  db/          pool, transaction and DB error: `Pool`, `Tx`, `Error` aliases, `begin(&pool) -> Tx`, connection init (`after_connect`), macros that implement sqlx traits (`db/enums.rs`) — migrations live at the repository root
+  worker/      background jobs — same rules as a use case (db:: aliases, no SQL)
   integrations/<provider>/  external API and AI clients (`reqwest`), normalized to domain types
   support/     shared helpers with no HTTP and no SQL, used by two or more domains
   constants.rs values jointly owned by two or more domains (CODE_STYLE §2) — optional
@@ -91,15 +92,43 @@ Three layers per domain, called in one direction only: **handler → usecase →
   types.rs        domain types and enums shared by the layers
   constants.rs    fixed values (limits, page sizes, reserved ids) — optional
   dto/            API request/response shapes, when they no longer fit in types.rs — optional
+  errors.rs       domain errors — the DB case is `Db(#[from] db::Error)` — optional
+  <sub>/          sub-domain (e.g. orders/refunds/), same layout — optional
 ```
+
+Layers are found by name at any depth (`<domain>/usecase/`, `<domain>/<sub>/repository.rs`), so the rules below apply the same to domains and sub-domains.
 
 | Layer | Owns | Does not contain |
 |---|---|---|
 | `handler` | Extracting the request, validating request objects (and the caller/permission), calling one use case, validating what goes out (response object contract, status), wrapping it in the HTTP response and mapping errors, audit-log wrapping | Business logic, building the response object from domain data, SQL, transactions |
-| `usecase` | Business logic for one operation: opening and committing the transaction (`db::begin(&pool) -> db::Tx`, `tx.commit()`), lock order (calling the repository's lock functions), rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings, any other sqlx (queries, `PgConnection`/`Transaction` types, rollback) |
+| `usecase` | Business logic for one operation: opening and committing the transaction (`db::begin(&pool) -> db::Tx`, `tx.commit()`, errors as `db::Error`), lock order (calling the repository's lock functions), rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings, any other sqlx (queries, `PgConnection`/`Transaction` types, rollback) |
 | `repository` | DB communication only: one function per query, taking a connection/transaction (`&mut PgConnection`) and returning `entity`/`record` types; also locks (advisory lock, `SELECT … FOR UPDATE`), acquire/release and explicit rollback as named functions | `begin`/`commit`, business decisions, dto conversion, HTTP |
 
-**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. `integrations/` is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
+**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. Use cases, workers and domain `errors.rs` name the DB only through `db::Pool`, `db::Tx`, `db::Error` and `db::begin`; a macro that hand-implements `sqlx::Type`/`Encode`/`Decode` and connection setup (`SET TIME ZONE …`) live in `db/`. A crate that is itself the repository layer (`crates/repository/`) counts as `repository/`. `integrations/` is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
+
+```rust
+// src/db/mod.rs
+pub type Pool = sqlx::PgPool;
+pub type Tx = sqlx::Transaction<'static, sqlx::Postgres>;
+pub type Error = sqlx::Error;
+pub async fn begin(pool: &Pool) -> Result<Tx, Error> { pool.begin().await }
+
+// src/orders/errors.rs
+#[derive(Debug, thiserror::Error)]
+pub enum OrderError {
+    #[error("database error")]
+    Db(#[from] db::Error),
+}
+
+// src/orders/usecase/pay.rs
+pub async fn pay(pool: &db::Pool, id: OrderId) -> Result<PayResponse, OrderError> {
+    let mut tx = db::begin(pool).await?;
+    let order = repository::lock_order(&mut tx, id).await?; // repository takes &mut PgConnection; Tx derefs to it
+    repository::mark_paid(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(PayResponse::from(order))
+}
+```
 
 - Reads go through a use case too, even when it only calls one repository function — one rule, and a natural place for the next rule.
 - **Every response object is built in the use case** — including batch results (per-item failure codes and messages), export rows (CSV columns and labels) and page metadata. The handler only turns that object into bytes and headers (JSON body, CSV encoding/BOM, `Content-Disposition`, status code) and maps errors to HTTP.
@@ -200,7 +229,7 @@ Repo CLAUDE.md files carry no folder map: the fixed names above are the map. **B
 | a domain's fixed value | `src/<domain>/constants.rs` (owner), then `src/constants.rs` (joint) |
 | a shared helper | `src/support/` |
 | an external API client | `src/integrations/<provider>/` |
-| DB pool / transaction | `src/db/` |
+| DB pool / transaction / DB error alias | `src/db/` |
 
 In a workspace, the same names under `crates/*/src/`.
 
