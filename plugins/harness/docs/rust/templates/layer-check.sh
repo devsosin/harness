@@ -39,8 +39,14 @@ scan "HTTP type outside the HTTP boundary" '/(usecase|repository|support)(/|\.rs
 # integrations/ may name reqwest::StatusCode for response classification, but never axum.
 scan "axum in integrations" '/integrations/' in '\baxum\b'
 
-# External HTTP clients only in integrations/<provider>/.
-scan "reqwest outside integrations" '/integrations/' out '\breqwest\b'
+# External HTTP clients only in integrations/<provider>/. A single-crate library (src/lib.rs, no main.rs or src/bin/)
+# keeps providers in src/<provider>/, so there reqwest is allowed anywhere in src/ except support/.
+if [ -f src/lib.rs ] && [ ! -f src/main.rs ] && [ ! -d src/bin ]; then
+  scan "reqwest outside integrations" '/integrations/|^src/' out '\breqwest\b'
+  scan "reqwest in support" '^src/(.*/)?support(/|\.rs$)' in '\breqwest\b'
+else
+  scan "reqwest outside integrations" '/integrations/' out '\breqwest\b'
+fi
 
 # Role names only: no utils/helpers/common/misc modules (shared helpers go to support/).
 report "forbidden module name (use support/ or a role name)" \

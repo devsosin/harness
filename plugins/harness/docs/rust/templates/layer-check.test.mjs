@@ -120,6 +120,31 @@ for (const [name, [path, body, expected]] of Object.entries(violations)) {
   });
 }
 
+// Single-crate API client library: providers directly in src/<provider>/ (CLEAN_ARCHITECTURE §3).
+const library = {
+  'src/lib.rs': 'pub mod errors;\npub mod solapi;\npub type Result<T> = std::result::Result<T, errors::Error>;\n',
+  'src/http.rs': 'pub fn client() -> reqwest::Client { reqwest::Client::new() }\n',
+  'src/solapi/mod.rs': 'pub struct Solapi(reqwest::Client);\n',
+  'src/solapi/errors.rs': 'pub enum Error { Transport(reqwest::Error) }\n',
+};
+
+test('library with src/<provider>/ passes', () => {
+  const r = run(library);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('library: catches reqwest in support/', () => {
+  const r = run({ ...library, 'src/support/retry.rs': 'use reqwest::Error;\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /support\/retry\.rs:1:.*reqwest/);
+});
+
+test('bin crate still needs integrations/ for reqwest', () => {
+  const r = run({ ...library, 'src/main.rs': 'fn main() {}\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /solapi\/mod\.rs:1:.*reqwest/);
+});
+
 test('no src/ or crates/*/src/ is a usage error', () => {
   assert.equal(run({ 'README.md': '' }).code, 2);
 });

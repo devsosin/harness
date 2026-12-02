@@ -14,7 +14,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 ## Common to every Rust repo
 
 - **Toolchain**: Rust 1.99 (edition 2024), host or Docker `rust:1.99-trixie` (check `cargo --version`; without host Rust, write Docker commands).
-- **Code rules**: write only the pointer lines from the snippet below — never copy rule text. There are no per-repo exceptions: every Rust repo uses the same names (`<domain>/constants.rs`, `constants.rs`, `support/`, `integrations/<provider>/`, `db/`), so CLAUDE.md has **no folder map** — one line says to find things by those names with grep (CLEAN_ARCHITECTURE §8).
+- **Code rules**: write only the pointer lines from the snippet below — never copy rule text. There are no per-repo exceptions: every Rust repo uses the same names (`<domain>/constants.rs`, `constants.rs`, `support/`, `integrations/<provider>/` (library: `src/<provider>/`), `db/`), so CLAUDE.md has **no folder map** — one line says to find things by those names with grep (CLEAN_ARCHITECTURE §8).
 - **Lints**: if `Cargo.toml` has no `[lints]` (or `[workspace.lints]`) table and there is no `clippy.toml`, **suggest** applying harness `docs/rust/templates/lints.toml`, `clippy.toml` and `rust-ci.yml` (the comments in each say how, including the workspace form). It changes the repo's code checks, so it goes through the repo's issue/PR flow after the user agrees; CLAUDE.md does not wait for it.
 - **Branches**: `develop` is the working line and the GitHub default branch; `deploy` is the checked release candidate whose images get built; the production branch (`main` or `master`, per repo) is what runs in production. Work branches start from `develop` and PRs target `develop`; a release is a PR `develop` → `deploy`, then a PR `deploy` → production branch with no other changes. With `develop` as the default branch, the harness `implement`/`github-pr` skills base on it unchanged and `Closes #N` still closes issues on merge (GitHub closes only on the default branch). For a new repo, create both branches and set the default branch after the user agrees — it is a repo setting.
 - **CI** ([templates/rust-ci.yml](../../../../docs/rust/templates/rust-ci.yml)) runs on PRs into `deploy` only, so it gates each release. PRs into `develop`: run `verify` and `layer-check.sh` locally **before** opening the PR. PRs into `deploy`: after opening, watch the GitHub CI result (`gh pr checks <n> --watch`); on failure fix, push and watch again (github-pr skill §4).
@@ -34,7 +34,7 @@ Every Rust repo CLAUDE.md gets these lines (the shape doc adds its own sections)
 ## Code rules
 
 Code rules: harness `docs/rust/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`docs/REPO_ARCHITECTURE.md` wins for layout).
-Find before you create: constants, helpers and external clients live under fixed names — grep `src/<domain>/constants.rs`, `src/constants.rs`, `src/support/`, `src/integrations/` (CLEAN_ARCHITECTURE §8).
+Find before you create: constants, helpers and external clients live under fixed names — grep `src/<domain>/constants.rs`, `src/constants.rs`, `src/support/`, `src/integrations/` (library: `src/<provider>/`) (CLEAN_ARCHITECTURE §8).
 
 ## Branches
 
