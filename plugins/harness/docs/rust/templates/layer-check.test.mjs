@@ -24,7 +24,10 @@ function run(files) {
 }
 
 // Server + worker workspace laid out by the rules.
+const axumToml = '[dependencies]\naxum = { workspace = true }\n';
+
 const clean = {
+  'crates/server/Cargo.toml': axumToml,
   'crates/server/src/main.rs': 'fn main() {}\n',
   'crates/server/src/orders/handler.rs': 'use axum::http::StatusCode;\nuse axum::extract::State;\n',
   'crates/server/src/orders/usecase.rs':
@@ -58,6 +61,7 @@ test('single crate (src/) laid out by the rules passes', () => {
 
 // Domain-first single crate: src/<domain>/{handler,usecase,repository}/ and sub-domains src/<domain>/<sub>/ (CLEAN_ARCHITECTURE §3).
 const domainFirst = {
+  'Cargo.toml': '[dependencies]\naxum = "0.8"\n',
   'src/main.rs': 'fn main() {}\n',
   'src/orders/handler/create.rs': 'use axum::extract::State;\n',
   'src/orders/usecase/pay.rs':
@@ -143,6 +147,51 @@ test('bin crate still needs integrations/ for reqwest', () => {
   const r = run({ ...library, 'src/main.rs': 'fn main() {}\n' });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /solapi\/mod\.rs:1:.*reqwest/);
+});
+
+test('library: catches axum', () => {
+  const r = run({ ...library, 'src/solapi/webhook.rs': 'use axum::Json;\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /webhook\.rs:1:.*axum/);
+});
+
+// Test code is not checked: tests.rs, tests/ folders, and the #[cfg(test)] part of a file.
+test('test code is skipped', () => {
+  const r = run({
+    ...domainFirst,
+    'src/orders/usecase/tests.rs': 'use axum::http::StatusCode;\nuse sqlx::PgConnection;\n',
+    'src/orders/usecase/tests/pay.rs': 'use sqlx::PgConnection;\n',
+    'src/orders/usecase/pay.rs': 'pub fn pay() {}\n\n#[cfg(test)]\nmod tests {\n    use axum::http::StatusCode;\n    use sqlx::PgPool;\n}\n',
+  });
+  assert.equal(r.code, 0, r.out);
+});
+
+test('code above #[cfg(test)] is still checked', () => {
+  const r = run({ ...domainFirst, 'src/orders/usecase/pay.rs': 'use sqlx::PgPool;\n#[cfg(test)]\nmod tests {}\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /pay\.rs:1:.*sqlx/);
+});
+
+// The crate-level errors module classifies DB errors for the HTTP response, in either file shape.
+for (const path of ['src/errors.rs', 'src/errors/mod.rs']) {
+  test(`server ${path} may name sqlx::Error`, () => {
+    const r = run({ ...domainFirst, [path]: 'impl From<sqlx::Error> for ServerError { fn from(e: sqlx::Error) -> Self { todo!() } }\n' });
+    assert.equal(r.code, 0, r.out);
+  });
+}
+
+test('domain errors/mod.rs still uses db::Error', () => {
+  const r = run({ ...domainFirst, 'src/orders/errors/mod.rs': 'pub enum OrderError { Db(#[from] sqlx::Error) }\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /orders\/errors\/mod\.rs:1:.*sqlx/);
+});
+
+test('bin: HTTP layer rules do not apply, reqwest rule does', () => {
+  const bin = { 'src/main.rs': 'fn main() {}\n', 'src/support/time.rs': 'pub fn now() {}\n', 'src/integrations/backend/mod.rs': 'pub struct B(reqwest::Client);\n' };
+  assert.equal(run(bin).code, 0);
+  const r = run({ ...bin, 'src/collector/mod.rs': 'use reqwest::Client;\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /collector\/mod\.rs:1:.*reqwest/);
 });
 
 test('no src/ or crates/*/src/ is a usage error', () => {
