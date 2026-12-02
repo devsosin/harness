@@ -28,24 +28,27 @@ Each shape below is one crate. Two or more deploy units in one repo → a worksp
 
 ### API client library (lib)
 
+A library that wraps external services *is* its integrations, so providers sit directly under `src/` (`src/<provider>/`, public path `<crate>::<provider>`) — no `integrations/` folder. Web services and executables keep `src/integrations/<provider>/`.
+
 ```text
 src/
-  lib.rs       module declarations, result alias
+  lib.rs       module declarations, crate `Result` alias, re-exports of entry types
   config.rs    factory (config → implementation), e.g. get_api()
-  errors.rs    shared errors and the reaction per error (stop / re-login / retry)
+  errors.rs    crate `Error`: one variant per provider error (`Error::<Provider>(<provider>::Error)`, `From`), the reaction per error (stop / re-login / retry)
   traits.rs    traits the caller uses (ports)
   types/       unified domain (provider-agnostic)
-  support/     shared helpers that call no external service: retry, time, ...
-  integrations/
-    http.rs    HTTP client helpers used by two or more providers (reqwest lives only under integrations/)
-    <provider>/  one per external service
-      mod.rs     client struct, from_env, submodules, host constants
-      client.rs  request helpers (get/post/put): auth injection, mutations, envelope parsing
-      types.rs   response envelope enum + into_data, provider error-code classification
-      <feature>/ mod.rs (trait impl, workflow) + types.rs
+  http.rs      HTTP client helpers used by two or more providers
+  support/     shared helpers that call no external service: retry, time, ... (no reqwest)
+  <provider>/  one per external service
+    mod.rs       client struct, from_env, submodules
+    client.rs    request helpers (get/post/put): auth injection, mutations, envelope parsing
+    types.rs     request/response types, response envelope enum + into_data
+    errors.rs    provider `pub enum Error` and the provider's error/status codes callers match on
+    constants.rs host, limits and other fixed values of this provider
+    <feature>/   mod.rs (trait impl, workflow) + types.rs
 ```
 
-Callers use only the factory and traits; expose concrete provider types only when needed.
+Callers use only the factory, traits and the crate `Result`; expose concrete provider types only when needed.
 
 ### Executable (bin — collectors, workers, CLIs)
 
@@ -55,7 +58,7 @@ src/
   lib.rs       module declarations — keep logic in the lib so it can be tested
   config/      config types and validation (mod.rs + types.rs)
   <job>/       one per job (e.g. collector/): cycle/step workflow (mod.rs), mapping rules (mapping.rs, ...)
-  integrations/<provider>/  clients for external services (e.g. integrations/backend/), shaped like the library layout
+  integrations/<provider>/  clients for external services (e.g. integrations/backend/), shaped like a library provider module
   support/     shared helpers used by two or more jobs
   heartbeat.rs, halt.rs — one named file per program-level concern
 ```
@@ -104,7 +107,7 @@ Layers are found by name at any depth (`<domain>/usecase/`, `<domain>/<sub>/repo
 | `usecase` | Business logic for one operation: opening and committing the transaction (`db::begin(&pool) -> db::Tx`, `tx.commit()`, errors as `db::Error`), lock order (calling the repository's lock functions), rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings, any other sqlx (queries, `PgConnection`/`Transaction` types, rollback) |
 | `repository` | DB communication only: one function per query, taking a connection/transaction (`&mut PgConnection`) and returning `entity`/`record` types; also locks (advisory lock, `SELECT … FOR UPDATE`), acquire/release and explicit rollback as named functions | `begin`/`commit`, business decisions, dto conversion, HTTP |
 
-**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. Use cases, workers and domain `errors.rs` name the DB only through `db::Pool`, `db::Tx`, `db::Error` and `db::begin`; a macro that hand-implements `sqlx::Type`/`Encode`/`Decode` and connection setup (`SET TIME ZONE …`) live in `db/`. A crate that is itself the repository layer (`crates/repository/`) counts as `repository/`. `integrations/` is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
+**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. The crate-level errors module (`src/errors.rs` or `src/errors/`) may name `sqlx::Error` to classify DB errors into responses. Use cases, workers and domain errors (`errors.rs` or `errors/`) name the DB only through `db::Pool`, `db::Tx`, `db::Error` and `db::begin`; a macro that hand-implements `sqlx::Type`/`Encode`/`Decode` and connection setup (`SET TIME ZONE …`) live in `db/`. A crate that is itself the repository layer (`crates/repository/`) counts as `repository/`. `integrations/` (in a library: `src/<provider>/` and `http.rs`) is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
 
 ```rust
 // src/db/mod.rs
@@ -172,7 +175,7 @@ Turn a layer file into a folder of the same name when it passes ~250 non-test li
    - Large `types.rs`: `request.rs`, `response.rs`, rule names (`pricing.rs`, `grouping.rs`); in a web service domain, request/response shapes go to `dto/` and fixed values to `constants.rs` (§3)
    - Large `mod.rs` workflow: step names (`detail.rs`, `batch.rs`, `session.rs`); `mod.rs` keeps entry points and step order only.
 2. **Used by two or more features of the same parent → move to that parent's root** (e.g. a provider's `client.rs`, `session.rs`).
-3. **Used by two or more parents → move to a crate-level shared module**: `support/<role>.rs`, or `integrations/` when it talks to an external service.
+3. **Used by two or more parents → move to a crate-level shared module**: `support/<role>.rs`, or `integrations/` (library: `src/http.rs`) when it talks to an external service.
 4. **Several files → make a folder** (`x.rs` → `x/mod.rs` + children). Children default to `pub(super)`.
 5. Name modules by role. No `utils`, `helpers`, `common`, `misc` modules or folders anywhere — shared helpers go to `support/`. No per-repo exceptions.
 6. Move tests together with the code they cover.
@@ -228,7 +231,7 @@ Repo CLAUDE.md files carry no folder map: the fixed names above are the map. **B
 |---|---|
 | a domain's fixed value | `src/<domain>/constants.rs` (owner), then `src/constants.rs` (joint) |
 | a shared helper | `src/support/` |
-| an external API client | `src/integrations/<provider>/` |
+| an external API client | `src/integrations/<provider>/` (library: `src/<provider>/`) |
 | DB pool / transaction / DB error alias | `src/db/` |
 
 In a workspace, the same names under `crates/*/src/`.
@@ -241,4 +244,4 @@ grep -rn "pub fn" src/support src/integrations                  # helper and cli
 
 Add to the owner's file when nothing fits; never copy a value or helper into a second place.
 
-**Checking a repo**: `bash <harness>/docs/rust/templates/layer-check.sh` lists every violation of §3–4 and of status literals (exit 1). It runs in `verify` and in CI ([templates/rust-ci.yml](templates/rust-ci.yml)). For an existing repo, run it once and turn the list into that repo's own "align structure" issue.
+**Checking a repo**: `bash <harness>/docs/rust/templates/layer-check.sh` lists every violation of §3–4 and of status literals (exit 1). It checks each crate by its kind — server (depends on `axum`), bin (`main.rs`/`src/bin/`), lib (the rest) — and skips test code (`tests.rs`, `tests/`, the `#[cfg(test)]` part of a file). It runs in `verify` and in CI ([templates/rust-ci.yml](templates/rust-ci.yml)). For an existing repo, run it once and turn the list into that repo's own "align structure" issue.

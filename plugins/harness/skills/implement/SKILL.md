@@ -102,7 +102,7 @@ Turn the issue's "Done when" and "Work" into a test list. Each test proves at le
 ## 4. Implement
 
 - Change **only the issue's scope.** Do not fix other problems you find; note them and at the end create issues with the github-issue skill or tell the user. Mixed-scope PRs are hard to review and to revert.
-- **Rust: search before creating.** Before adding a constant, helper or external client, look for one as CLEAN_ARCHITECTURE §8 "Finding things" says (`src/<domain>/constants.rs`, `src/constants.rs`, `src/support/`, `src/integrations/`); add to the owner's file instead of making a second copy.
+- **Rust: search before creating.** Before adding a constant, helper or external client, look for one as CLEAN_ARCHITECTURE §8 "Finding things" says (`src/<domain>/constants.rs`, `src/constants.rs`, `src/support/`, `src/integrations/`, library `src/<provider>/`); add to the owner's file instead of making a second copy.
 - Follow the language guides (CODE_STYLE, CLEAN_ARCHITECTURE). Where the guide and existing code differ, align **only the code this issue covers**; no sweeping edits of surrounding code.
 - Commit per unit of work in the github-pr skill §2 format (`<type>: <summary> (<issue ID>)` + body + `Refs #N`). Add files by path.
 - Regenerate generated files **with their tools** per the repo docs and commit them together (1.5).
