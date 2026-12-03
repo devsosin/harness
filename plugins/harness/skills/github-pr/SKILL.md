@@ -46,5 +46,5 @@ Refs #<issue number>
 - **Base `deploy` (release PR)**: GitHub CI runs on it. Watch it with `gh pr checks <n> -R <repo> --watch` and report the result; on failure, fix on the branch, push and watch again. PRs into `develop` (or another base without CI) rely on the local verify in §1.
 - If the default branch moved ahead and conflicts, merge the default branch instead of force-pushing, then re-run verify. If you must build on a prerequisite PR's branch, merge that branch (no rebase, no force push).
 - When merging several PRs in order: after each merge, merge the default branch into the next PR, re-run verify, then merge. Before merging a PR with migrations, verify generated files against a DB with those migrations applied (`cargo sqlx prepare --check` etc.); if the repo uses a shared dev DB, apply the migration there right after merging so other sessions share the same baseline.
-- Address review feedback in new commits. Merge only when the user asks.
+- Address review feedback in new commits. Merge only when the user asks (directly or relayed by a hub agent); for an issue's PR, merge, cleanup and the issue update run together as implement §7.2.
 - Tell the user the PR link (`[owner/repo#N](URL)`) and what could not be verified.
