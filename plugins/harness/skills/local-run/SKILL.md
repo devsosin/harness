@@ -31,7 +31,7 @@ Output language: files written into the repo (`.env.example` comments, README/CL
 
 ### Mode 3 — local
 
-- `compose.yaml` at the root of the repo that owns the DB (backend repo, or the monorepo root). Top-level `name: <repo-name>`, so a bare `docker compose up` gets a stable project name. Task sessions still override it with `-p <task-id>` (implement §1.5).
+- `compose.yaml` at the root of the repo that owns the DB (backend repo, or the monorepo root). Top-level `name: <repo-name>`, so a bare `docker compose up` gets a stable project name. Task sessions still override it with `-p <task-id>` (implement `references/environment.md`).
 - Services, in start order: `db` → `migrate` (one-shot, exits 0) → `seed` (one-shot) → `api` → `web`. Order with `depends_on` conditions (`service_healthy`, `service_completed_successfully`), not sleeps.
 - **Data is disposable**: the DB is always rebuilt from migrations + seed. `docker compose down -v && docker compose up` must give the same state. Nothing worth keeping lives only in a volume.
 - No `container_name:`, ports bound to localhost with env defaults, passwords from `${VAR:?}` — same rules as the workspace-claude-md skill's `references/docker-dev.md`.

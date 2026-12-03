@@ -24,7 +24,7 @@ docs/tasks/
 
 See [assets/task-card.md](assets/task-card.md). Markdown sections, no frontmatter: 제목, 저장소, 우선순위(P0–P2), 유형, 상태, 의존(카드 ID), 결정(결정 ID), 참조 ID, 배경, 범위, 범위 밖, 완료 조건, 검증, 문서 링크, 이슈 초안, 이슈.
 
-- **이슈 초안** follows the target repo's `.claude/github-issue.yml` (title format, ID prefix, body sections of the github-issue skill §3). If the repo has no config yet, write the draft in the github-issue template and settle the config when the issue is created.
+- **이슈 초안** follows the target repo's `.claude/github-issue.yml` (title format, ID prefix, body sections of the github-issue skill §4). If the repo has no config yet, write the draft in the github-issue template and settle the config when the issue is created.
 - Point to specs by path (`docs/product/…`); do not copy them into the card.
 
 ## 3. Status

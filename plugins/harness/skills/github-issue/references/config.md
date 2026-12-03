@@ -1,6 +1,6 @@
 # Repo config `.claude/github-issue.yml`
 
-Holds the rules that differ per repo. It lives at the repo root as `.claude/github-issue.yml` and is committed to that repo. If missing, the skill asks the user and creates it on first use (SKILL.md §1).
+Holds the rules that differ per repo. It lives at the repo root as `.claude/github-issue.yml` and is committed to that repo. If missing, the skill asks the user once and creates it (SKILL.md §1).
 
 Every key is optional; missing keys use the defaults. Values (label descriptions, `when` text) are written in the repo's language.
 
@@ -16,9 +16,6 @@ title_format: "[{id}] {summary}"
 
 # ID prefixes. Empty ([]) means no ID in titles.
 id_prefixes: [AUTH, ORDER, ERROR]
-
-# Body template path (from the repo root). Default: .github/ISSUE_TEMPLATE/ or the skill's template.
-# template: .github/ISSUE_TEMPLATE/task.md
 
 labels:
   # Type labels — one per issue.
@@ -55,7 +52,7 @@ verify:
 #   rust: [src, examples, tests]
 
 # Environment needed to run verify (optional). implement runs `check` before implementing;
-# on failure it shows `setup` and asks the user first (e.g. whether to continue with partial verification).
+# on failure it brings the environment up with `setup`, else continues with partial verification (draft PR).
 # cleanup also uses `setup` as proof that removed things can be recreated — per-issue temp stacks use the same command with `-p <issue ID>`.
 # test_env:
 #   needs: [PostgreSQL 16 (db in the dev compose), sqlx-cli 0.9]

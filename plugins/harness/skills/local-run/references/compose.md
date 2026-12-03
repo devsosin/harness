@@ -55,7 +55,7 @@ Next.js uses the same split: `NEXT_PUBLIC_API_MOCK` for the flag, `rewrites()` f
 
 ```yaml
 # docker compose up -d --wait        # whole stack, project name from `name:`
-# docker compose -p <task-id> up -d --wait   # per-task copy (implement §1.5)
+# docker compose -p <task-id> up -d --wait   # per-task copy (implement references/environment.md)
 # docker compose down -v             # drop everything; next `up` recreates it
 name: <repo-name>
 

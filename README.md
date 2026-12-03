@@ -10,14 +10,14 @@ harness/
     └── skills/
         ├── github-issue/                    # /harness:github-issue
         │   ├── SKILL.md
-        │   ├── assets/issue-template.md
+        │   ├── assets/issue-template.md, epic-template.md
         │   └── references/config.md         # 저장소별 설정 형식
         ├── github-pr/                       # /harness:github-pr — 이슈 하나 = PR 하나
         │   ├── SKILL.md
         │   └── assets/pr-template.md
         ├── implement/                       # /harness:implement — 이슈 → 테스트 → 구현 → 검증 → PR
         │   ├── SKILL.md
-        │   └── references/feature.md, refactor.md
+        │   └── references/feature.md, refactor.md, environment.md
         ├── pr-reviewer/                     # /harness:pr-reviewer — PR 적대적 리뷰(초안)
         │   └── SKILL.md
         ├── code-order/                      # /harness:code-order — 파일 안 코드 순서 확인·정렬
