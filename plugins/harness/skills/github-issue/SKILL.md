@@ -1,13 +1,13 @@
 ---
 name: github-issue
-description: 작업·버그·결정 사항을 어느 저장소에서든 같은 형식(개요·사용자 검토 필요·대상·선후관계·현재 상태·작업 내용·완료 조건·결정 기록)의 GitHub 이슈로 만들고 갱신·닫는다. 설정은 `.claude/github-issue.yml`. 사용자가 "이슈 만들어/올려줘", "ISSUE 로 남겨", "이슈 정리", "작업 계획을 이슈로" 라고 하거나, 나중에 할 작업·보류 결정·확인할 것이 생겼을 때, 이슈에 결정을 덧붙이거나 닫을 때 쓴다.
+description: 작업·버그·결정을 GitHub 이슈로 만들고 갱신·닫는다. 큰 작업은 에픽으로 먼저 검토한 뒤 PR 하나 크기의 하위 이슈(sub-issue)로 나눈다. 본문은 이 스킬의 템플릿, 설정은 `.claude/github-issue.yml`. 사용자가 "이슈 만들어/생성해/작성해", "에픽 만들어", "하위 이슈로 나눠", "이슈 정리", "작업 계획을 이슈로" 라고 하거나, 나중에 할 작업·확인할 것이 생겼을 때, 이슈에 결정을 덧붙이거나 닫을 때 쓴다.
 ---
 
 # GitHub issues
 
 The reader is whoever picks the work up later — often an agent in a new session with nothing but the issue. From the issue alone they must know what to do and why, what a person still has to decide, which files to open, and what is already done.
 
-Flow: **repo and config → duplicates and ID → body from the template → labels → create → update / close**.
+Flow: **repo and config → duplicates and ID → size (issue or epic) → body from the template → labels → create → update / close**.
 
 Output language: the config's `language`, else the repo docs' language, else the user's. Never translate code identifiers, paths, endpoints, IDs or config keys.
 
@@ -27,9 +27,19 @@ gh issue list -R <repo> --state all --search "<PREFIX>- in:title" --limit 200 --
 - A matching issue exists → comment on it (decisions also go into its "Decision log") instead of creating one.
 - Title per `title_format` (default `[<PREFIX>-<number>] <summary>`), next number after the highest existing one. IDs are never renumbered. No fitting prefix → a new short uppercase one, added to the config (say so).
 
-## 3. Body
+## 3. Size: one issue = one PR
 
-Use `.github/ISSUE_TEMPLATE/`, the config's `template`, or [assets/issue-template.md](assets/issue-template.md). Headings in the output language; English glosses:
+An issue is what one PR finishes: one reviewable change in one area. Anything bigger is an **epic** with sub-issues.
+
+1. **Epic first** ([assets/epic-template.md](assets/epic-template.md)): overview, the decisions needed before splitting ("Needs user review"), scope, the planned sub-issues with their order, done when.
+2. **Review**: sub-issues that depend on an open review item wait until it is decided; the rest can be created now.
+3. **Sub-issues**: `gh issue create … --parent <epic N>`, each with the normal template and its own ID. Then replace the epic's planned list with `#N` and fill each sub-issue's "Order".
+
+Link **only** as GitHub sub-issues (`--parent`, `gh issue edit <epic> --add-sub-issue <N,…>`). No "Epic: #N" / "Part of #N" text or labels — text links do not count toward the epic's progress, so it never closes. Convert old text links with `--add-sub-issue`. Decisions in the epic's log apply to every sub-issue; a sub-issue's log holds only its own.
+
+## 4. Body
+
+Always this skill's templates — [assets/issue-template.md](assets/issue-template.md) or [assets/epic-template.md](assets/epic-template.md) — never a repo's own `.github/ISSUE_TEMPLATE/` copy, so every repo's issues look the same. Headings in the output language; English glosses:
 
 | Section | Write |
 |---|---|
@@ -44,24 +54,25 @@ Use `.github/ISSUE_TEMPLATE/`, the config's `template`, or [assets/issue-templat
 
 Never write secrets or `.env` values (key names only). Be careful with internal URLs, accounts and customer data in public repos.
 
-## 4. Labels
+## 5. Labels
 
 From the config only: one type label; area labels whose `when` matches; the review label while "Needs user review" has open items; the on-hold label for issues on hold. A label not in the config → ask, add it to the config, then create it.
 
-## 5. Create
+## 6. Create
 
 Write the body to a file in the scratchpad and pass it with `--body-file` (no quoting problems):
 
 ```bash
-gh issue create -R <repo> --title "[ID] summary" --body-file <tmp>/issue.md --label <type> --label <area>
+gh issue create -R <repo> --title "[ID] summary" --body-file <tmp>/issue.md --label <type> --label <area> [--parent <epic N>]
 ```
 
-Report the link (`[owner/repo#N](URL)`) and the open review items. Creating several: create all, then fill each "Order" and cross-references with the real numbers. From a task card (`docs/tasks/`, plan-tasks): start from its draft, then mark the card `issued` with the URL (plan-tasks §5).
+Report the link (`[owner/repo#N](URL)`) and the open review items. From a task card (`docs/tasks/`, plan-tasks): start from its draft, then mark the card `issued` with the URL (plan-tasks §5).
 
-## 6. Update and close
+## 7. Update and close
 
 - A person decided or confirmed something → comment, tick the "Needs user review" item, add a "Decision log" row (`gh issue edit -R <repo> <N> --body-file …`); remove the review label when none is open.
 - Work PRs carry `Closes #N` (`owner/repo#N` across repos) when they finish the issue, `Refs #N` when partial; after a partial PR merges, update the issue with what is left (implement §7).
+- **Epics do not close by themselves.** When a sub-issue closes, check `gh issue view <epic> --json subIssuesSummary`; `completed == total` and the epic's other "Done when" items checked → close the epic with a comment listing the sub-issues.
 - Order changed → update "Order" in both issues.
 - Won't do or closed separately → `gh issue close -R <repo> <N> --reason completed|"not planned" --comment "<reason>"`.
 - On hold → keep it open, add the on-hold label, write the reason and the resume condition in the decision log.

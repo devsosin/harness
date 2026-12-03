@@ -15,7 +15,7 @@ Output language: `language` in `.claude/github-issue.yml`, else the user's. Sect
 
 ## 1. Prepare
 
-1. **Issue**: `gh issue view <N> -R <repo> --json number,title,state,labels,body,comments` (`--comments` alone omits the body). The decision log and comments override Work and Target. Open "Needs user review" items (`- [ ]`): skip the parts they decide, do the rest, list them in the report — a guessed decision gets reverted.
+1. **Issue**: `gh issue view <N> -R <repo> --json number,title,state,labels,body,comments` (`--comments` alone omits the body). The decision log and comments override Work and Target. A sub-issue also follows its parent epic's decision log (`--json parent`, then read the parent). Given an epic itself → work its open sub-issues as several issues (§8); never implement the epic directly. Open "Needs user review" items (`- [ ]`): skip the parts they decide, do the rest, list them in the report — a guessed decision gets reverted.
 2. **Prerequisites** ("Order"): `gh issue view <M> --json state,closedByPullRequestsReferences`. Not closed with a merged PR → stop and report what remains. Build on its branch only when told to, and say so in the PR.
 3. **Repo**: `.claude/github-issue.yml` (`verify`, `test_env`), `CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`. Repo docs beat this skill and the guides.
 4. **Guides**, by the language of the files that change: `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`Cargo.toml`/`.rs` → `rust`). Frontend (`react`, `.ts`/`.tsx`) → `${CLAUDE_SKILL_DIR}/../frontend/SKILL.md` and the references its §0 names. No guide → repo conventions, noted in the PR. Missing lint config is out of scope (suggest in the PR's "Notes").
@@ -77,8 +77,11 @@ From the user directly or relayed by the hub agent:
 
 1. **Merge** with github-pr (merge order, verify before merge). Failing checks or a conflict → fix on the branch, or report and stop.
 2. **Clean up** with the cleanup skill: this work's temp stack and containers, worktree, temp files, background jobs, the merged branch (local; remote if not auto-deleted).
-3. **Issue**: `Closes` → confirm it closed (`gh issue view <N> --json state`), else close it with a comment naming the PR. `Refs` → update the body and comment with what is left and where it continues.
-4. **Report**: merged PR, what was cleaned and what is left for a person, issue state, issues that can start now.
+3. **Issue**:
+   - `Closes` → confirm it closed (`gh issue view <N> --json state`), else close it with a comment naming the PR.
+   - `Refs` → update the body and comment with what is left and where it continues.
+   - Parent epic (`--json parent`) → tick this sub-issue in the epic's list and check `gh issue view <epic> --json subIssuesSummary`; all completed and the epic's other "Done when" checked → close the epic with a comment (github-issue §7). GitHub never closes it for you.
+4. **Report**: merged PR, what was cleaned and what is left for a person, issue and epic state, issues that can start now.
 
 ## 8. Several issues
 

@@ -17,9 +17,6 @@ title_format: "[{id}] {summary}"
 # ID prefixes. Empty ([]) means no ID in titles.
 id_prefixes: [AUTH, ORDER, ERROR]
 
-# Body template path (from the repo root). Default: .github/ISSUE_TEMPLATE/ or the skill's template.
-# template: .github/ISSUE_TEMPLATE/task.md
-
 labels:
   # Type labels — one per issue.
   type: [bug, enhancement, documentation]
