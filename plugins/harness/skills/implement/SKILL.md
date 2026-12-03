@@ -7,7 +7,7 @@ description: GitHub 이슈를 받아 이슈·선행·결정 확인 → 테스트
 
 This skill usually starts in a **new session** with just one issue. There is no earlier conversation, so the issue body, comments, decision log and repo docs are the only sources. The goal is one PR whose tests prove the issue's "done when" items.
 
-Flow: **prepare (issue, prerequisites, environment) → classify → tests → implement → verify → update issue → PR**
+Flow: **prepare (issue, prerequisites, environment) → classify → tests → implement → verify → PR → update issue and clean up → after merge**
 
 If you were given several issues, first set the order with [§8 Several issues](#8-several-issues).
 
@@ -120,12 +120,7 @@ Turn the issue's "Done when" and "Work" into a test list. Each test proves at le
 
 On failure, fix and verify again. If the same failure survives more than three attempts, stop and tell the user what you tried and where you are stuck.
 
-## 6. Update the issue
-
-- Tick the finished items in the body's "Work" (`gh issue edit <N> --body-file`). Do not change decisions or review items in the body.
-- Comment on the issue with items not done and any new user checks.
-
-## 7. PR
+## 6. PR
 
 Create the PR with the github-pr skill (title = issue title, body = commit summary + verification + issue link). Copy the step 5 results into the verification section and list every unverified "done when" item.
 
@@ -133,9 +128,29 @@ Create the PR with the github-pr skill (title = issue title, body = commit summa
 - **When production data checks remain** (behavior depends on production data you cannot see here): use `Refs #N` and **ask the user to review** — add check items to the issue body's **"Needs user review"** section with the read-only query to run and what changes per result (e.g. "if this value exists, that template fails to send"), add the `needs-review` label, and show the query verbatim in the final report. When the user returns the result, tick the item and switch the PR to `Closes #N`.
 - Draft if you continued with partial verification in 1.5.
 
-After opening the PR, use the cleanup skill to remove what this work created (temp stacks, worktrees, temp files, leftover background jobs) and stop the containers this work started — finished work should not leave containers running. Delete the branch after the PR is merged.
+## 7. Update the issue and clean up
+
+### 7.1 After opening the PR
+
+Edit the issue body once (`gh issue edit <N> --body-file`), then comment:
+
+- **Work**: tick the finished items.
+- **Done when**: tick only the items step 5.3 recorded passing evidence for; leave unverified ones unticked.
+- **Decision log**: add a dated row for each decision **the user** made during this work (in chat or a comment). Your own implementation choices go in the PR body, not here. Do not rewrite existing decisions; tick a "Needs user review" item only when the user answered it.
+- **Comment**: the PR link, items not done, unverified "done when" items with the reason, and any new user checks.
+
+Then use the cleanup skill to remove what this work created (temp stacks, worktrees, temp files, leftover background jobs) and stop the containers this work started — finished work should not leave containers running.
 
 Finally tell the user: the PR link, what was not verified, new issues created, cautions such as deploy order, and issues waiting on this PR as a prerequisite. For review, point them to the pr-reviewer skill in a **different session** on the same repo — a session reviewing its own work tends to repeat its own assumptions.
+
+### 7.2 After the PR is merged
+
+Merge only when the user asks (github-pr). Once merged:
+
+- `Closes #N`: confirm the issue closed (`gh issue view <N> --json state`). If it did not (e.g. merged into a non-default branch), close it with a comment naming the PR.
+- `Refs #N`: the issue stays open — update its body and comment with what is left and where it continues (the next issue or PR), so the next session can pick it up from the issue alone.
+- Issues that listed this one as a prerequisite can start now — mention them to the user.
+- Then the cleanup skill again for the merged branch (local, and remote if the repo does not auto-delete).
 
 ## 8. Several issues
 

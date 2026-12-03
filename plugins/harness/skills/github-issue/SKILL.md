@@ -80,7 +80,7 @@ Afterwards tell the user the link (`[owner/repo#N](URL)`) and the review items i
 ## 6. Updating and closing
 
 - When the user decides or confirms something, comment it and also update the body's "Needs user review" checkboxes and "Decision log" (`gh issue edit -R <repo> <N> --body-file …`).
-- Put `Closes #N` (`Closes owner/repo#N` for another repo) in the work PR body so the merge closes it.
+- Put `Closes #N` (`Closes owner/repo#N` for another repo) in the work PR body so the merge closes it. A PR that does only part of the work uses `Refs #N`; after it merges, update the issue with what is left (implement §7.2).
 - When the order changes (a prerequisite is split or reordered), update "Order" in both issues.
 - When it ends by decision (won't do) or is closed separately, comment the reason and close: `gh issue close -R <repo> <N> --reason completed|"not planned" --comment "…"`.
 - On hold: do not close; add the on-hold label and write the reason and resume condition in the decision log.
