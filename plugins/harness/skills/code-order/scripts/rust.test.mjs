@@ -1,7 +1,7 @@
 // node --test plugins/harness/skills/code-order/scripts/rust.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reorder } from './rust.mjs';
+import { reorder, testProblems } from './rust.mjs';
 
 const src = (lines) => lines.join('\n') + '\n';
 
@@ -195,4 +195,53 @@ test('a macro call that declares one type heads that type block, so its impl sta
 
 test('CRLF files stay CRLF', () => {
   assert.equal(reorder('impl S {}\r\nstruct S;\r\n'), 'struct S;\r\n\r\nimpl S {}\r\n');
+});
+
+test('an out-of-line `#[cfg(test)] mod tests;` goes last like the inline one', () => {
+  assert.equal(
+    reorder(src(['mod a;', '', '#[cfg(test)]', 'mod tests;', '', 'use crate::x;', '', 'fn f() {}'])),
+    src(['mod a;', '', 'use crate::x;', '', 'fn f() {}', '', '#[cfg(test)]', 'mod tests;']),
+  );
+});
+
+test('one `#[cfg(test)] mod tests` per file passes; nested cfg(test) inside it is fine', () => {
+  assert.deepEqual(testProblems(src(['fn f() {}', '', '#[cfg(test)]', 'mod tests {', '    #[cfg(test)]', '    fn g() {}', '}'])), []);
+  assert.deepEqual(testProblems(src(['fn f() {}', '', '#[cfg(test)]', 'mod tests;'])), []);
+  // cfg(not(test)) and cfg(any(test, feature = ..)) are compiled outside tests: not test-only
+  assert.deepEqual(testProblems(src(['#[cfg(not(test))]', 'fn f() {}', '', '#[cfg(any(test, feature = "testing"))]', 'pub fn fake() {}'])), []);
+});
+
+test('a second test module, a differently named one, and test-only items among production code are reported', () => {
+  const problems = testProblems(src([
+    'struct S;',
+    '',
+    'impl S {',
+    '    #[cfg(test)]',
+    '    fn for_test() -> Self { S }',
+    '}',
+    '',
+    '#[cfg(test)]',
+    'impl S { fn getter(&self) {} }',
+    '',
+    '#[cfg(all(test, feature = "x"))]',
+    'fn helper() {}',
+    '',
+    '#[cfg(test)]',
+    'mod contract_tests {}',
+    '',
+    '#[cfg(test)]',
+    'mod tests {}',
+    '',
+    '#[cfg(test)]',
+    'mod tests_more {}',
+  ]));
+  assert.deepEqual(problems.map((p) => p.line), [4, 8, 11, 14, 20]);
+  assert.match(problems[0].message, /outside `mod tests`/);
+  assert.match(problems[3].message, /named `tests`/);
+});
+
+test('a file with two `mod tests` blocks (e.g. under different cfgs) reports the second', () => {
+  const problems = testProblems(src(['#[cfg(test)]', 'mod tests {}', '', '#[cfg(test)]', 'mod tests {}']));
+  assert.deepEqual(problems.map((p) => p.line), [4]);
+  assert.match(problems[0].message, /one `#\[cfg\(test\)\]` module/);
 });

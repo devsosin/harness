@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Reorder top-level items in Rust files. Only moves whole items; never edits their text.
-// Usage: node rust.mjs [--write] <file-or-dir>...   (default: check, exit 1 if any file would move)
+// Also reports test-only code outside the file's one `#[cfg(test)] mod tests` (never moved: fix by hand).
+// Usage: node rust.mjs [--write] <file-or-dir>...   (default: check, exit 1 if any file would move or has test problems)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,7 +92,7 @@ function parseItem(toks, i) {
   const attrs = [];
   for (;;) {
     if (isComment(toks[j])) { j++; continue; }
-    if (toks[j]?.v === '#' && toks[j + 1]?.v === '[') { const e = skipBalanced(toks, j + 1); attrs.push(toks.slice(j, e).map((t) => t.v).join('')); j = e; continue; }
+    if (toks[j]?.v === '#' && toks[j + 1]?.v === '[') { const e = skipBalanced(toks, j + 1); attrs.push({ text: toks.slice(j, e).map((t) => t.v).join(''), s: toks[j].s }); j = e; continue; }
     break;
   }
   if (j >= toks.length) return null;
@@ -133,10 +134,28 @@ function parseItem(toks, i) {
       throw new Error(`unknown item at ${toks[body].s}: ${toks.slice(body, body + 4).map((t) => t.v).join(' ')}`);
     }
   }
-  item.test = item.kind === 'inline-mod' && attrs.some((a) => /^#\[cfg\(test\)\]$/.test(a.replace(/\s/g, '')));
+  item.testAttr = (item.kind === 'mod' || item.kind === 'inline-mod') ? attrs.find((a) => isTestOnly(a.text)) : undefined;
+  item.test = Boolean(item.testAttr);
   item.ids = new Set(toks.slice(body, item.end).filter((t) => t.k === 'id').map((t) => t.v));
   if (item.kind === 'use') item.root = useRoot(toks, j + 1);
   return item;
+}
+
+// `#[cfg(test)]` or `#[cfg(all(test, ..))]`: compiled only for this crate's tests.
+// `cfg(any(test, feature = ..))` and `cfg(not(test))` also build outside tests, so they are not test-only.
+function isTestOnly(attr) {
+  const a = attr.replace(/\s/g, '');
+  if (a === '#[cfg(test)]') return true;
+  const all = /^#\[cfg\(all\((.*)\)\)\]$/.exec(a);
+  if (!all) return false;
+  let d = 0, cur = '';
+  const args = [];
+  for (const c of all[1]) {
+    if (c === ',' && !d) { args.push(cur); cur = ''; continue; }
+    if (c === '(') d++; else if (c === ')') d--;
+    cur += c;
+  }
+  return [...args, cur].includes('test');
 }
 
 // the one struct/enum/union/trait declared directly in a macro call's braces, or null (none or several)
@@ -207,19 +226,21 @@ function split(src) {
     it.text = src.slice(/^\s*$/.test(src.slice(lineStart, s)) ? lineStart : s, toks[end - 1].e).replace(/^\n+/, '');
     const prevEnd = items.length ? items[items.length - 1].srcEnd : headerEnd;
     it.blankBefore = BLANK.test(src.slice(it.heading ? toks[it.start - 1].e : prevEnd, s));
+    it.srcStart = s;
     it.srcEnd = toks[end - 1].e;
     it.index = items.length;
     items.push(it);
     i = end;
   }
   const footer = i < toks.length ? src.slice(toks[i].s).trimEnd() : '';
-  return { header: src.slice(0, headerEnd).trimEnd(), items, footer };
+  return { header: src.slice(0, headerEnd).trimEnd(), items, footer, toks };
 }
 
 // ---------- ordering ----------
 function order({ items }) {
   const by = (k) => items.filter((it) => it.kind === k);
-  const mods = new Set(by('mod').map((it) => it.name));
+  const decls = by('mod').filter((it) => !it.test);
+  const mods = new Set(decls.map((it) => it.name));
   const useGroup = (it) => it.pub ? 3 : STD_ROOTS.has(it.root) ? 0 : (LOCAL_ROOTS.has(it.root) || mods.has(it.root) || it.root === '{') ? 2 : 1;
   // `macro_rules!` is visible only below its definition (textual scope), so a `use` of a macro defined in
   // this file follows that macro, and a macro written above a `mod` declaration stays above the mods
@@ -227,7 +248,7 @@ function order({ items }) {
   const macroNames = new Set(macros.map((m) => m.name));
   const reexports = (m) => by('use').filter((it) => it.root === m.name);
   const withReexports = (ms) => ms.flatMap((m) => [m, ...reexports(m)]);
-  const lastMod = Math.max(-1, ...by('mod').map((it) => it.index));
+  const lastMod = Math.max(-1, ...decls.map((it) => it.index));
   const uses = [0, 1, 2, 3].map((g) => by('use').filter((it) => !macroNames.has(it.root) && useGroup(it) === g)).filter((g) => g.length);
 
   // groups: one per struct/enum/union/trait defined here, or per impl target type
@@ -256,7 +277,7 @@ function order({ items }) {
   const sections = [
     { items: by('extern') },
     { items: withReexports(macros.filter((m) => m.index < lastMod)), keepBlank: true },
-    { items: by('mod'), keepBlank: true },
+    { items: decls, keepBlank: true },
     ...uses.map((g) => ({ items: g })),
     { items: withReexports(macros.filter((m) => m.index > lastMod)), keepBlank: true },
     { items: by('const'), keepBlank: true },
@@ -265,7 +286,7 @@ function order({ items }) {
     { items: by('fn').filter((f) => !taken.has(f)), blank: true },
     { items: by('other'), blank: true },
     { items: by('inline-mod').filter((m) => !m.test), blank: true },
-    { items: by('inline-mod').filter((m) => m.test), blank: true },
+    { items: items.filter((m) => m.test), blank: true },
   ].filter((s) => s.items.length);
   return sections;
 }
@@ -317,10 +338,38 @@ export function reorder(text) {
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
+/**
+ * Test-only code outside the file's one `#[cfg(test)] mod tests` (inline or `mod tests;`): a second or
+ * differently named test module, or a `#[cfg(test)]` fn/impl/const among production code.
+ * Returns `[{ line, message }]`, empty when the file is fine.
+ */
+export function testProblems(text) {
+  const src = text.replace(/\r\n/g, '\n');
+  const { items, toks } = split(src);
+  const lineOf = (s) => src.slice(0, s).split('\n').length;
+  const problems = [];
+  const testMods = items.filter((it) => it.test);
+  let kept = null;
+  for (const m of testMods) {
+    if (m.name !== 'tests') problems.push({ s: m.testAttr.s, message: `test module \`${m.name}\` must be named \`tests\` (nest groups inside \`mod tests\`)` });
+    else if (kept) problems.push({ s: m.testAttr.s, message: 'only one `#[cfg(test)]` module per file: merge into the first `mod tests`' });
+    else kept = m;
+  }
+  const inTestMod = (s) => testMods.some((m) => s >= m.srcStart && s < m.srcEnd);
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].v !== '#' || toks[i + 1]?.v !== '[' || inTestMod(toks[i].s)) continue;
+    const e = skipBalanced(toks, i + 1);
+    if (isTestOnly(toks.slice(i, e).map((t) => t.v).join(''))) problems.push({ s: toks[i].s, message: 'test-only item outside `mod tests`: move it (helper, constructor, getter, impl) into `mod tests`' });
+    i = e - 1;
+  }
+  return problems.sort((a, b) => a.s - b.s).map((p) => ({ line: lineOf(p.s), message: p.message }));
+}
+
 function processFile(file, write) {
-  const out = reorder(fs.readFileSync(file, 'utf8'));
+  const text = fs.readFileSync(file, 'utf8');
+  const out = reorder(text);
   if (out !== null && write) fs.writeFileSync(file, out);
-  return out !== null;
+  return { moved: out !== null, problems: testProblems(text) };
 }
 
 function walk(p, out) {
@@ -334,13 +383,16 @@ function main(args) {
   const write = args.includes('--write');
   const files = args.filter((a) => !a.startsWith('--')).flatMap((a) => walk(a, []));
   if (!files.length) { console.error('usage: node rust.mjs [--write] <file-or-dir>...'); return 2; }
-  let changed = 0, failed = 0;
+  let changed = 0, failed = 0, problems = 0;
   for (const f of files) {
-    try { if (processFile(f, write)) { changed++; console.log(`${write ? 'reordered' : 'would reorder'}: ${f}`); } }
-    catch (e) { failed++; console.error(`skipped: ${f}: ${e.message}`); }
+    try {
+      const r = processFile(f, write);
+      if (r.moved) { changed++; console.log(`${write ? 'reordered' : 'would reorder'}: ${f}`); }
+      for (const p of r.problems) { problems++; console.log(`test code: ${f}:${p.line}: ${p.message}`); }
+    } catch (e) { failed++; console.error(`skipped: ${f}: ${e.message}`); }
   }
-  console.log(`${files.length} files, ${changed} ${write ? 'reordered' : 'out of order'}, ${failed} skipped`);
-  return failed ? 2 : changed && !write ? 1 : 0;
+  console.log(`${files.length} files, ${changed} ${write ? 'reordered' : 'out of order'}, ${problems} test-code problems, ${failed} skipped`);
+  return failed ? 2 : (changed && !write) || problems ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

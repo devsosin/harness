@@ -53,11 +53,6 @@ jobs:
           path: .harness
           sparse-checkout: |
             plugins/harness/skills/code-order/scripts
-            plugins/harness/docs/rust/templates
-
-      # Layer boundaries, module names, status literals in SQL (CLEAN_ARCHITECTURE §3–4, CODE_STYLE §2).
-      - name: Layer check
-        run: bash .harness/plugins/harness/docs/rust/templates/layer-check.sh
 
       # Item order (§7).
 

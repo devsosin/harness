@@ -14,7 +14,8 @@ If the repo's `.claude/github-issue.yml` has `code_order` (language → paths), 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/rust.mjs src examples tests
 ```
-- Exit code: 0 = all in order, 1 = files to reorder (listed), 2 = unreadable files (`skipped: file: reason`).
+- Exit code: 0 = all in order, 1 = files to reorder (listed) or test-code problems, 2 = unreadable files (`skipped: file: reason`).
+- `test code: file:line: ...` — test-only code outside the file's one `#[cfg(test)] mod tests` (a second or differently named test module, a `#[cfg(test)]` fn/impl among production code). `--write` never moves these: merge them into `mod tests` by hand, in the issue's own commit (not the `style:` reorder commit).
 - `skipped` means top-level syntax the script does not know. It never guesses, so check that file by hand or fix the script.
 
 ## 2. Reorder

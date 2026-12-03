@@ -73,7 +73,7 @@ src/
   http/        shared extractors (validated JSON/query/path), response shapes, middleware
   auth/        authentication, caller extractors, permission scopes
   errors.rs    domain error → HTTP response (status, body) in one place
-  db/          pool, transaction and DB error: `Pool`, `Tx`, `Error` aliases, `begin(&pool) -> Tx`, connection init (`after_connect`), macros that implement sqlx traits (`db/enums.rs`) — migrations live at the repository root
+  db/          pool, transaction and DB error: `Pool`, `Tx`, `Error` aliases, `begin(&pool) -> Tx`, connection init (`after_connect`), macros that implement sqlx traits — migrations live at the repository root
   worker/      background jobs — same rules as a use case (db:: aliases, no SQL)
   integrations/<provider>/  external API and AI clients (`reqwest`), normalized to domain types
   support/     shared helpers with no HTTP and no SQL, used by two or more domains
@@ -107,7 +107,7 @@ Layers are found by name at any depth (`<domain>/usecase/`, `<domain>/<sub>/repo
 | `usecase` | Business logic for one operation: opening and committing the transaction (`db::begin(&pool) -> db::Tx`, `tx.commit()`, errors as `db::Error`), lock order (calling the repository's lock functions), rules, combining repository calls, **converting entities/records into the response object** (dto) | HTTP types (`StatusCode`, extractors, headers), SQL strings, any other sqlx (queries, `PgConnection`/`Transaction` types, rollback) |
 | `repository` | DB communication only: one function per query, taking a connection/transaction (`&mut PgConnection`) and returning `entity`/`record` types; also locks (advisory lock, `SELECT … FOR UPDATE`), acquire/release and explicit rollback as named functions | `begin`/`commit`, business decisions, dto conversion, HTTP |
 
-**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. The crate-level errors module (`src/errors.rs` or `src/errors/`) may name `sqlx::Error` to classify DB errors into responses. Use cases, workers and domain errors (`errors.rs` or `errors/`) name the DB only through `db::Pool`, `db::Tx`, `db::Error` and `db::begin`; a macro that hand-implements `sqlx::Type`/`Encode`/`Decode` and connection setup (`SET TIME ZONE …`) live in `db/`. A crate that is itself the repository layer (`crates/repository/`) counts as `repository/`. `integrations/` (in a library: `src/<provider>/` and `http.rs`) is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`. [templates/layer-check.sh](templates/layer-check.sh) checks these (§8).
+**sqlx stays in `repository/` and `db/`.** Elsewhere the only sqlx is a status enum's `#[derive(sqlx::Type)]` and its `#[sqlx(...)]` attributes (CODE_STYLE §2), plus `#[sqlx::test]` on tests. The crate-level errors module (`src/errors.rs` or `src/errors/`) may name `sqlx::Error` to classify DB errors into responses. Use cases, workers and domain errors (`errors.rs` or `errors/`) name the DB only through `db::Pool`, `db::Tx`, `db::Error` and `db::begin`; a macro that hand-implements `sqlx::Type`/`Encode`/`Decode` and connection setup (`SET TIME ZONE …`) live in `db/`. A crate that is itself the repository layer (`crates/repository/`) counts as `repository/`. `integrations/` (in a library: `src/<provider>/` and `http.rs`) is the only place for `reqwest`; `usecase`, `repository`, `support` and `integrations` never see `axum`.
 
 ```rust
 // src/db/mod.rs
@@ -223,7 +223,7 @@ When a crate lives in its own repo (a shared API client library):
 - Commit `Cargo.lock`, and build the Docker image with `--locked` so the image uses exactly the locked revision.
 - Updating is an issue/PR **in the repo that depends on it** (bump `rev`, run checks), never a side effect of the library's own PR.
 
-## 8. Finding things, checking a repo
+## 8. Finding things
 
 Repo CLAUDE.md files carry no folder map: the fixed names above are the map. **Before creating a constant, helper or external client, search for one** — duplicates come from not looking.
 
@@ -243,5 +243,3 @@ grep -rn "pub fn" src/support src/integrations                  # helper and cli
 ```
 
 Add to the owner's file when nothing fits; never copy a value or helper into a second place.
-
-**Checking a repo**: `bash <harness>/docs/rust/templates/layer-check.sh` lists every violation of §3–4 and of status literals (exit 1). It checks each crate by its kind — server (depends on `axum`), bin (`main.rs`/`src/bin/`), lib (the rest) — and skips test code (`tests.rs`, `tests/`, the `#[cfg(test)]` part of a file). It runs in `verify` and in CI ([templates/rust-ci.yml](templates/rust-ci.yml)). For an existing repo, run it once and turn the list into that repo's own "align structure" issue.

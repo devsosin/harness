@@ -5,7 +5,8 @@
 # Everything is "warn" so local builds keep going; CI runs clippy with -D warnings.
 # Pair with templates/clippy.toml (unwrap allowed in tests, bool parameter limit, function length).
 # Lints already on by default (ptr_arg, borrowed_box, wrong_self_convention,
-# new_without_default, unnecessary_unwrap, len_without_is_empty, ...) are not repeated.
+# new_without_default, unnecessary_unwrap, len_without_is_empty, items_after_test_module (§7), ...)
+# are not repeated.
 # Only too_many_lines is taken from clippy::pedantic; the group itself stays off.
 
 [lints.rust]
@@ -25,6 +26,8 @@ too_many_lines = "warn"              # §8 (threshold in clippy.toml)
 # Libraries only (§8):
 # missing_errors_doc = "warn"
 # missing_panics_doc = "warn"
+# print_stdout = "warn"              # §6 (log through tracing; examples and binaries are exempt)
+# print_stderr = "warn"              # §6
 
 # ---- Workspace form (root Cargo.toml) — same lints, other table names ----
 # [workspace.lints.rust]
