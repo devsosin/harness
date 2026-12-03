@@ -11,6 +11,7 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 - Validated construction is `try_new(..) -> Result<Self, Error>`. Do not panic.
 - For many unrelated arguments, introduce a parameter type or a builder. An options struct with public fields implements `Default`.
 - Entry points: `new` (explicit inputs), `Default` (a complete, meaningful default; required when `new` takes no arguments `[lint: new_without_default]`), `from_env` (environment config → `Result`), `From`/`TryFrom` (conversions). External responses are built by deserialization; do not add unused constructors.
+- **Environment variables** are read only through two functions in one place (e.g. `src/env.rs`): `env::required(name) -> Result<String, Error>` rejects a missing, empty or whitespace-only value; `env::optional(name) -> Option<String>` treats those as `None`. No `std::env::var` scattered through the code. Each env name is a constant in the `constants.rs` of the module that uses the value (§2), and one variable is read in one place.
 
 ## 2. Fixed values are enums
 
@@ -34,10 +35,13 @@ Keeps one value in one place, so a rename or a new variant cannot miss a copy.
   | statuses, kinds | enum in the owning domain's `types.rs` |
   | owned by one domain (limits, page sizes, reserved ids) | `src/<domain>/constants.rs` — stays there when other domains use it; they import it (`use crate::<domain>::constants::X`) |
   | decided and maintained jointly by two or more domains (no single owner) | `src/constants.rs` (in a workspace: the `core` crate) |
+  | env variable names | `constants.rs` of the module that reads the value (§1) |
   | error codes | `errors.rs` |
   | times (timeouts, intervals, TTLs) | `Duration` constants named by purpose: `const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);` |
 
 - **Same value, different meaning → separate constants.** `PAGE_SIZE = 50` and `MAX_BATCH = 50` stay apart; merging them couples two decisions.
+- **Module-only values stay in the module.** Selectors and waits of one store's scraper, one provider's env names: that module's `constants.rs`, not `utils`/`support`. A shared module holds only values that really are shared (common retry policy, default HTTP timeout).
+- **No literals** for hosts, paths, timeouts, page or batch sizes, poll counts. **One limit, one constant**: not `0..10` with `attempt == 9`, but `0..POLL_ATTEMPTS` with `attempt + 1 == POLL_ATTEMPTS`.
 
 ## 3. Ownership and visibility
 
@@ -49,7 +53,9 @@ Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
 - Types and variants `UpperCamelCase`, functions and fields `snake_case`, constants `SCREAMING_SNAKE_CASE` `[lint: rustc default]`.
 - Name by role: `CreateOrderRequest`, `OrderPage`, `OrderStatus`, `RetryPolicy`. Drop prefixes that repeat the module name. No abbreviations an outsider would not know.
-- Conversions: `as_*` (borrowed view), `to_*` (non-consuming), `into_*` (consuming) `[lint: wrong_self_convention]`. Accessors: `foo()`, `foo_mut()`, `set_foo()`, `take_foo()`.
+- Conversions: `as_*` (borrowed view), `to_*` (non-consuming), `into_*` (consuming) `[lint: wrong_self_convention]`. Accessors: `foo()`, `foo_mut()`, `set_foo()`, `take_foo()` — no `get_` prefix on a plain getter; a lookup or search is `find_*`.
+- Types with the same role use the same prefix and shape across modules (not `SmartStore…` in one place and `Smart…` in another).
+- Error variants carry no `Error` suffix: `ClientError::Reqwest`, not `ClientError::ReqwestError`.
 - No `_` prefix on private functions; name them after what they do.
 
 ## 5. Errors
@@ -59,12 +65,15 @@ Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 - Split errors when callers react differently: configuration, authentication (re-login vs. bad credentials), invalid data, business rejection, transport failure, and **unknown outcome of a state change** (lost response). Decide the reaction for each error (stop / re-login / retry) in one place.
 - Keep the cause chain (`source()`) and show it when displaying the error. Never put secrets in messages.
 - Retry state-changing requests only when idempotent or reconcilable. Validate a batch before the first request; never count missing, duplicated or unrecognized results as success.
+- An API that changes several records returns a result per record: succeeded ids, failed ids with the reason, ids whose outcome is unknown. No count-only return value, getter or field — callers count with `.len()`.
 
 ## 6. Boundaries (external representations)
 
 - Use typed request/response models for stable external contracts (HTTP APIs, DB rows, messages). Keep spelling differences in serde attributes and boundary conversions, not string keys scattered through workflows.
 - Use dynamic JSON (`serde_json::Value`) only for genuinely variable data or deliberately raw access, and convert to types before making decisions. When a fetched document must be sent back unchanged, type only the fields you use and keep the rest in `#[serde(flatten)] rest: Map`.
 - Never log passwords, tokens, cookies, one-time codes or personal data. Log the stage and the context needed for diagnosis.
+- Libraries log only through `tracing` macros — no `println!`/`eprintln!` `[lint: print_stdout, print_stderr — libraries]` — and never install a subscriber: that is the consumer's choice (show a `tracing-subscriber` setup in the README). Examples and binaries are exempt.
+- Log structured fields (`store`, `stage`, `order_id`), not values formatted into the message. For an unexpected response (schema mismatch) log its keys and value kinds, never the body's values.
 
 ## 7. Imports and item order
 
@@ -83,6 +92,12 @@ Most files hold one main type, so this reads as: imports → constants → the t
 
 A plain comment followed by a blank line is a section heading (e.g. `// ---------- carriers ----------`), not part of the next item: it stays where it is and the order above applies within each section. A comment directly above an item (no blank line) moves with that item. A file with many sections usually wants splitting by section instead.
 
+Test code `[order]` `[lint: items_after_test_module]`:
+
+- **One `#[cfg(test)]` per file**: the `mod tests { .. }` (or `mod tests;`) at the end. No `mod contract_tests` or `mod envelope_tests` beside it — nest groups inside `mod tests` if needed.
+- Test-only helpers, constructors and getters (`#[cfg(test)] fn for_test`, `#[cfg(test)] impl X`) do not sit among production code; they go inside `mod tests` (a child module can reach private fields). `#[cfg(any(test, feature = ".."))]` items meant for other crates' tests are not test-only and stay.
+- When the tests are much longer than the code, move them to `<module>/tests.rs` (`#[cfg(test)] mod tests;`).
+
 ## 8. Code, docs, tests, verification
 
 - Format with `rustfmt` defaults `[fmt]`; `#[rustfmt::skip]` only for deliberate alignment or generated code. Separate declarations and implementations with blank lines.
@@ -90,6 +105,13 @@ A plain comment followed by a blank line is a section heading (e.g. `// --------
 - `unsafe` only when safe code cannot do it, wrapped in a safe API, with a `// SAFETY:` comment `[lint: undocumented_unsafe_blocks]`.
 - Doc comments (`///`) for public contracts, failure conditions (`# Errors`, `# Panics`) and side effects `[lint: missing_docs, missing_errors_doc, missing_panics_doc — libraries]`; plain comments for decisions and constraints the code cannot express. Do not restate the name.
 - Test behavior, not implementation details: for boundary types, serialized field names, enum values, numeric vs. string representation, required fields and unknown values; for workflows, failure paths, partial results and mutation outcomes. Give `assert!` a message when the reason is not obvious.
+- **Every test must be able to catch a bug of this crate.** Do not keep:
+  - tests of an external crate's behavior alone (cookie store round trip, a `thiserror` `Display` text, what a derive generates);
+  - tests that restate a constant's value, read back through a getter what a setter stored, or check strings in `Cargo.toml`;
+  - tests already covered by a broader test — delete them or merge them into one table-driven test.
+
+  Keep: error classification and retry contracts, state-change safety (partial failure, unknown outcome), wire formats, domain rules.
+- No response files captured from a live server, and no tests that only parse them: production already exercises that path, a changed API means re-capturing, and git history keeps the old files. Hand-written minimal samples for the boundary checks above are fine.
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
 - Before renaming, moving or deleting a public item, find its references with rust-analyzer (LSP "find references") if it is installed, then grep for what LSP cannot see (macro input, SQL files, docs, other repos).
