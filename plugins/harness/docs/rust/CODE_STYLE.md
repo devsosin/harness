@@ -25,7 +25,7 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 
 Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
-- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3); a macro that implements `sqlx::Type`/`Encode`/`Decode` by hand lives in `db/`. Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
+- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3); a macro that implements `sqlx::Type`/`Encode`/`Decode` by hand lives in `db/`. Never write a status string in SQL (`WHERE status = 'paid'`). Migrations are the exception (types, defaults, `CHECK`, partial indexes).
 - One test per such enum proves its spelling matches the DB ([templates/db_enum_test.rs](templates/db_enum_test.rs)).
 - Do not inline a status value into SQL for performance; fix it with an index.
 - Where each constant lives — **by owner, not by user**:
@@ -111,7 +111,7 @@ Test code `[order]` `[lint: items_after_test_module]`:
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
 - Before renaming, moving or deleting a public item, find all its references — including what the compiler cannot see (macro input, SQL files, docs, other repos).
-- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, [templates/layer-check.sh](templates/layer-check.sh) (layer boundaries, module names, status literals), `code-order` script.
+- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, `code-order` script.
 
 ## 9. Macros
 

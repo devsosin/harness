@@ -43,8 +43,6 @@ verify:
   - cargo fmt --check
   - cargo clippy --all-targets -- -D warnings
   - cargo test
-# Rust repos: implement and github-pr also run harness docs/rust/templates/layer-check.sh (the installed plugin's copy,
-# like code_order) — layer boundaries, module names, status literals. CI runs the same script on PRs into deploy.
 
 # In-file item order check (code-order skill, optional). Language → paths to check.
 # implement, github-pr and pr-reviewer run it with host Node alongside verify (the installed plugin's script).
