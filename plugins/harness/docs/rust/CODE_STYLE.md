@@ -9,15 +9,15 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 
 - Build application types with `Type::new(..)` rather than struct literals at call sites. Keep fields private by default; put initialization rules in the type's `impl`.
 - Validated construction is `try_new(..) -> Result<Self, Error>`. Do not panic.
-- For many unrelated arguments, introduce a parameter type or a builder. An options struct with public fields implements `Default`.
-- Entry points: `new` (explicit inputs), `Default` (a complete, meaningful default; required when `new` takes no arguments `[lint: new_without_default]`), `from_env` (environment config → `Result`), `From`/`TryFrom` (conversions). External responses are built by deserialization; do not add unused constructors.
+- For many unrelated arguments, introduce a parameter type or a builder.
+- Entry points: `new` (explicit inputs), `Default` (a complete, meaningful default; required when `new` takes no arguments `[lint: new_without_default]`), `from_env` (environment config → `Result`), `From`/`TryFrom` (conversions). Do not add unused constructors.
 - **Environment variables** are read through one shared helper, not `std::env::var` scattered through the code. A required variable that is missing, empty or whitespace-only is an error; an optional one in that state is absent. Each variable is read in one place, and its name is a constant of the module that uses the value (§2).
 
 ## 2. Fixed values are enums
 
 - Model statuses, modes, kinds and policies as enums, not strings or several bools. Accept the enum in function parameters too `[lint: fn_params_excessive_bools]`.
 - Match external spelling with `#[serde(rename/rename_all)]`.
-- Unknown external values: reject if accepting breaks a contract; `#[serde(other)] Unknown` if they can be ignored; `Other(String)` if the original is needed. **Never treat an unknown value as success or as eligible for a state change.**
+- Handle unknown external values explicitly (reject, an `Unknown` variant, or keep the original). **Never treat an unknown value as success or as eligible for a state change.**
 - A library's public enum that may grow is `#[non_exhaustive]`; closed sets (`Visible`/`Hidden`) are not.
 - Put an enum in the `types.rs` of the narrowest module that owns the concept; promote it to a shared domain module only when several features use it.
 
@@ -25,9 +25,9 @@ Shared code rules for Rust repositories (API client libraries, executables, web 
 
 Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
-- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3); a macro that implements `sqlx::Type`/`Encode`/`Decode` by hand (e.g. `string_enum!`) lives in `db/` (`db/enums.rs`). Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
+- **Status values are enums with `#[derive(sqlx::Type)]`** (`#[sqlx(type_name = "...", rename_all = "snake_case")]`) so they convert to and from DB strings, and reach SQL only as bind parameters (`.bind(OrderStatus::Paid)`, `$1`). This derive and its `#[sqlx(...)]` attributes are the only sqlx allowed outside `repository/` and `db/` (CLEAN_ARCHITECTURE §3); a macro that implements `sqlx::Type`/`Encode`/`Decode` by hand lives in `db/`. Never write a status string in SQL (`WHERE status = 'paid'`) — [templates/layer-check.sh](templates/layer-check.sh) greps for it. Migrations are the exception (types, defaults, `CHECK`, partial indexes).
 - One test per such enum proves its spelling matches the DB ([templates/db_enum_test.rs](templates/db_enum_test.rs)).
-- If a query is slow without the literal, add an index where it is needed; do not inline the value.
+- Do not inline a status value into SQL for performance; fix it with an index.
 - Where each constant lives — **by owner, not by user**:
 
   | Value | Place |
@@ -60,9 +60,9 @@ Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
 ## 5. Errors
 
-- `Option` when the cause is obvious, `Result` for recoverable failures, `panic!` only for bugs (broken invariants). A result alias (`type XResult<T>`) is fine when used consistently at one boundary.
+- `Option` when the cause is obvious, `Result` for recoverable failures, `panic!` only for bugs (broken invariants).
 - No `unwrap` outside tests `[lint: unwrap_used]`. `expect("why this holds")` only for invariants evident from the code — never for environment variables, input, external responses or network calls. Prefer `if let`/`let else` over check-then-unwrap `[lint: unnecessary_unwrap]`.
-- Split errors when callers react differently: configuration, authentication (re-login vs. bad credentials), invalid data, business rejection, transport failure, and **unknown outcome of a state change** (lost response). Decide the reaction for each error (stop / re-login / retry) in one place.
+- Split errors when callers react differently (configuration, authentication, invalid data, business rejection, transport failure), and always separate the **unknown outcome of a state change** (lost response). Decide the reaction to each error in one place.
 - Keep the cause chain (`source()`) and show it when displaying the error. Never put secrets in messages.
 - Retry state-changing requests only when idempotent or reconcilable. Validate a batch before the first request; never count missing, duplicated or unrecognized results as success.
 
@@ -87,13 +87,11 @@ Top-level items in a file follow this order `[order]` (checked and applied by th
 5. One block per type, in the order the types are defined: definition (`struct`/`enum`/`trait`, or a macro call that declares exactly one, like `string_enum! { pub enum Kind { .. } }`) → inherent `impl` → trait `impl`s → free functions those items call (transitively, in first-use order). An `impl` of a type defined elsewhere forms its own block; a local trait's impl for an outside type follows the trait.
 6. Free functions no block uses, then non-test inline modules, then `#[cfg(test)] mod tests` last
 
-Most files hold one main type, so this reads as: imports → constants → the type → its impls → its helpers → tests.
-
-A plain comment followed by a blank line is a section heading (e.g. `// ---------- carriers ----------`), not part of the next item: it stays where it is and the order above applies within each section. A comment directly above an item (no blank line) moves with that item. A file with many sections usually wants splitting by section instead.
+A plain comment followed by a blank line is a section heading (e.g. `// ---------- carriers ----------`), not part of the next item: it stays where it is and the order above applies within each section. A comment directly above an item (no blank line) moves with that item.
 
 Test code `[order]` `[lint: items_after_test_module]`:
 
-- **One `#[cfg(test)]` per file**: the `mod tests { .. }` (or `mod tests;`) at the end. No `mod contract_tests` or `mod envelope_tests` beside it — nest groups inside `mod tests` if needed.
+- **One `#[cfg(test)]` per file**: the `mod tests { .. }` (or `mod tests;`) at the end. No second or differently named test module (`mod contract_tests`).
 - Test-only helpers, constructors and getters (`#[cfg(test)] fn for_test`, `#[cfg(test)] impl X`) do not sit among production code; they go inside `mod tests` (a child module can reach private fields). `#[cfg(any(test, feature = ".."))]` items meant for other crates' tests are not test-only and stay.
 
 ## 8. Code, docs, tests, verification
@@ -112,13 +110,13 @@ Test code `[order]` `[lint: items_after_test_module]`:
 - No response files captured from a live server, and no tests that only parse them. Hand-written minimal samples for the boundary checks above are fine.
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
-- Before renaming, moving or deleting a public item, find its references with rust-analyzer (LSP "find references") if it is installed, then grep for what LSP cannot see (macro input, SQL files, docs, other repos).
+- Before renaming, moving or deleting a public item, find all its references — including what the compiler cannot see (macro input, SQL files, docs, other repos).
 - Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, [templates/layer-check.sh](templates/layer-check.sh) (layer boundaries, module names, status literals), `code-order` script.
 
 ## 9. Macros
 
-- Use derive and attribute macros from established crates where the type is the contract: `serde` at boundaries (§6), `thiserror` for error enums (§5), `clap` for command-line arguments (doc comments become the help text). Test the representation they produce, not the generated code.
+- Use derive and attribute macros from established crates where the type is the contract: `serde` at boundaries (§6), `thiserror` for error enums (§5), `clap` for command-line arguments. Test the representation they produce, not the generated code.
 - Write your own macro only when a function, generic or trait cannot remove the repetition (the same `impl` for many types, compile-time checks of literals). Prefer `macro_rules!` over a proc-macro crate.
-- Keep macros in the framework layer: in the module that owns the pattern (or one `macros.rs`), `pub(crate)`. Feature and application code calls macros; it does not define them.
+- Keep macros in the framework layer: in the module that owns the pattern, `pub(crate)`. Feature and application code calls macros; it does not define them.
 - Libraries: `#[macro_export]` only when the macro is meant to be public API — it then becomes part of the semver surface.
 - Document on the macro what it generates. A macro call that declares items follows item order (§7).
