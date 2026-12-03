@@ -9,8 +9,8 @@ For API client libraries and other crates used by other crates or repos. Common 
 - **Versions and tags**: version in `Cargo.toml` follows semver; each release is a git tag `v<x.y.z>`. Dependents pin a git `rev` (or tag) and commit `Cargo.lock`; they update through their own issue/PR, not by editing this repo.
 - Growing public enums are `#[non_exhaustive]` (CODE_STYLE §2).
 - Providers live directly in `src/<provider>/` (the library is its integrations; no `integrations/` folder), each with `errors.rs` (provider `pub enum Error`) and `constants.rs`; `src/errors.rs` wraps them into the crate `Error`/`Result`. Shared non-HTTP helpers in `src/support/` (CLEAN_ARCHITECTURE §3).
-- **Logging**: `tracing` macros with structured fields only; no `println!`/`eprintln!`, no subscriber installed — the README shows a `tracing-subscriber` setup for callers (CODE_STYLE §6).
-- **Environment variables**: read only through `env::required`/`env::optional`; each name is a constant in the owning provider's `constants.rs` (CODE_STYLE §1).
+- **Logging**: `tracing` macros only; no `println!`/`eprintln!`, no subscriber installed (CODE_STYLE §6).
+- **Environment variables**: read through one shared helper; each name is a constant of the provider that uses it (CODE_STYLE §1).
 - Tests that call live services stay `#[ignore]`. No response files captured from a live server; hand-written minimal samples only (CODE_STYLE §8).
 
 ## Template
