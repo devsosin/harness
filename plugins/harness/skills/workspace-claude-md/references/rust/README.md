@@ -22,7 +22,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 - **Checks** (same as `verify` in `.claude/github-issue.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (workspace: `cargo clippy --workspace --all-targets -- -D warnings`), `cargo test` (workspace: `--workspace`).
 - **Refactoring check order** — cheapest and most exact first:
   1. `cargo clippy` with the template lints (long functions, unwraps, globs …)
-  2. find references before renaming, moving or deleting a public item, then grep for what that cannot see
+  2. rust-analyzer, if installed: find references (LSP) before renaming, moving or deleting a public item; then grep for what LSP cannot see (macro input, SQL files, docs)
   3. `ponytail:ponytail-audit` (run it through the Skill tool) for meaning-level duplication and design (refactoring only — not per task or PR, it is costly)
   4. Graphify only when the module graph itself is the question; write its output under `/tmp`, never into the repo
 
