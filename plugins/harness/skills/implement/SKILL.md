@@ -45,7 +45,7 @@ Turn "Done when" and "Work" into a test list; each test proves at least one item
 ## 4. Verify
 
 1. Default branch moved (`git fetch`; `git log HEAD..origin/<default>`) → merge it and re-measure the baseline (PR "Baseline").
-2. Every `verify` command (none → the guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). With `code_order`: `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (fix as a separate `style:` commit).
+2. Every `verify` command (none → the guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). With `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (fix as a separate `style:` commit).
 3. Against the baseline: zero new failures; count changes match the intent (bars in the references).
 4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
 5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files.

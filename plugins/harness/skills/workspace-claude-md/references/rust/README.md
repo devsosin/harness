@@ -19,7 +19,7 @@ Read this first for any Rust repo, then **every** sub-doc that matches the repo'
 - **Branches**: `develop` is the working line and the GitHub default branch; `deploy` is the checked release candidate whose images get built; the production branch (`main` or `master`, per repo) is what runs in production. Work branches start from `develop` and PRs target `develop`; a release is a PR `develop` → `deploy`, then a PR `deploy` → production branch with no other changes. With `develop` as the default branch, the harness `implement`/`github-pr` skills base on it unchanged and `Closes #N` still closes issues on merge (GitHub closes only on the default branch). For a new repo, create both branches and set the default branch after the user agrees — it is a repo setting.
 - **CI** ([templates/rust-ci.yml](../../../../docs/rust/templates/rust-ci.yml)) runs on PRs into `deploy` only, so it gates each release. PRs into `develop`: run `verify` locally **before** opening the PR. PRs into `deploy`: after opening, watch the GitHub CI result (`gh pr checks <n> --watch`); on failure fix, push and watch again (github-pr skill §4).
 - **CD is not part of init.** Init sets up the branches and CI only and asks nothing about deploys. When a repo needs release images and server deploys, use the `harness:github-cd` skill — it asks the deploy questions, copies the release/cd templates and writes the CLAUDE.md `## Deploy` section.
-- **Checks** (same as `verify` in `.claude/github-issue.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (workspace: `cargo clippy --workspace --all-targets -- -D warnings`), `cargo test` (workspace: `--workspace`).
+- **Checks** (same as `verify` + `code_order` in `.claude/github-issue.yml`, and the jobs in `rust-ci.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (workspace: `cargo clippy --workspace --all-targets -- -D warnings`), `cargo test` (workspace: `--workspace`), and the item order check (`harness:code-order` skill) on the same paths as the CI `Item order` step (`src`, plus the `tests`, `examples`, `benches` that exist). CI fails on item order too, so it is a local check, not CI-only. When writing `.claude/github-issue.yml`, set `code_order: { rust: [<those paths>] }`.
 - **Refactoring check order** — cheapest and most exact first:
   1. `cargo clippy` with the template lints (long functions, unwraps, globs …)
   2. rust-analyzer, if installed: find references (LSP) before renaming, moving or deleting a public item; then grep for what LSP cannot see (macro input, SQL files, docs)
@@ -47,8 +47,9 @@ Find before you create: constants, helpers and external clients live under fixed
 | `cargo fmt --check` | format |
 | `cargo clippy <--workspace> --all-targets -- -D warnings` | lint (`[lints]` in `Cargo.toml`, `clippy.toml`) |
 | `cargo test <--workspace>` | tests |
+| `harness:code-order` skill on `<src tests ...>` | item order (CODE_STYLE §7); a reorder is its own `style:` commit |
 
-`develop` PRs: run these before opening the PR. `deploy` PRs: watch GitHub CI after opening (`gh pr checks <n> --watch`).
+`develop` PRs: run all of these, item order included, before opening the PR. `deploy` PRs: watch GitHub CI after opening (`gh pr checks <n> --watch`).
 
 Refactoring: clippy → find references → `ponytail:ponytail-audit` (Skill tool) → Graphify only if needed (output in `/tmp`).
 ````

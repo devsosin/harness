@@ -111,7 +111,7 @@ Test code `[order]` `[lint: items_after_test_module]`:
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
 - Before renaming, moving or deleting a public item, find all its references — including what the compiler cannot see (macro input, SQL files, docs, other repos).
-- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, `code-order` script.
+- Checks (same as [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, `code-order` script (`node <harness>/skills/code-order/scripts/rust.mjs src` plus existing `tests`, `examples`, `benches`). Run all of them locally before every PR — CI runs item order as well, so skipping it locally only moves the failure to the release PR.
 
 ## 9. Macros
 
