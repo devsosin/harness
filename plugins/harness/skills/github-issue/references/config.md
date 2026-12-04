@@ -44,10 +44,12 @@ verify:
   - cargo clippy --all-targets -- -D warnings
   - cargo test
 
-# In-file item order check (code-order skill, optional). Language → paths to check.
+# In-file item order check (code-order skill). Language → paths to check.
 # implement, github-pr and pr-reviewer run it with host Node alongside verify (the installed plugin's script).
-# code_order:
-#   rust: [src, examples, tests]
+# Rust: always set it, with the same paths as the CI "Item order" step (src + existing tests/examples/benches).
+# Without it, Rust repos still default to those paths.
+code_order:
+  rust: [src, tests]
 
 # Environment needed to run verify (optional). implement runs `check` before implementing;
 # on failure it brings the environment up with `setup`, else continues with partial verification (draft PR).

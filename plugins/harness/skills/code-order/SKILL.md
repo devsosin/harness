@@ -10,7 +10,7 @@ The rules are the "Item order" section of `${CLAUDE_SKILL_DIR}/../../docs/<lang>
 Output language: reports to the user follow the user's language.
 
 ## 1. Check
-If the repo's `.claude/github-issue.yml` has `code_order` (language → paths), use those paths. implement, github-pr and pr-reviewer run the same check from the same setting.
+If the repo's `.claude/github-issue.yml` has `code_order` (language → paths), use those paths; otherwise (Rust) `src` plus the `tests`, `examples`, `benches` that exist, matching the CI `Item order` step. implement, github-pr and pr-reviewer run the same check from the same setting.
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/rust.mjs src examples tests
 ```

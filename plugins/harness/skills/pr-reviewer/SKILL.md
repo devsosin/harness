@@ -50,7 +50,7 @@ Confirm each candidate in one of these ways. If you cannot, downgrade it to a "n
 
 - Follow the code to the end and show the failure path (file:line).
 - Write and run a failing test yourself (for review only — never commit to the PR branch). Keep it inside the review worktree and record its path (cleanup checks that it is the worktree's only change). Copy any test used as evidence into the review body — it is deleted with the worktree.
-- Run the `verify` commands and compare with the PR body's verification results (including test counts). If `code_order` exists, also run `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (flag exit 1).
+- Run the `verify` commands and compare with the PR body's verification results (including test counts). Also run the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (flag exit 1).
 - Show remaining references with `grep` output.
 
 ## 4. Writing results
