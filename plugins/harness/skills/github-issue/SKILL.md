@@ -1,13 +1,13 @@
 ---
 name: github-issue
-description: 작업·버그·결정을 GitHub 이슈로 만들고 갱신·닫는다. 큰 작업은 에픽으로 먼저 검토한 뒤 PR 하나 크기의 하위 이슈(sub-issue)로 나눈다. 본문은 이 스킬의 템플릿, 설정은 `.claude/github-issue.yml`. 사용자가 "이슈 만들어/생성해/작성해", "에픽 만들어", "하위 이슈로 나눠", "이슈 정리", "작업 계획을 이슈로" 라고 하거나, 나중에 할 작업·확인할 것이 생겼을 때, 이슈에 결정을 덧붙이거나 닫을 때 쓴다.
+description: 작업·버그·결정을 GitHub 이슈로 만들고 갱신·닫는다. 작업량이 있으면 에픽에 작업 목록부터 구성하고, PR 하나 크기의 하위 이슈(sub-issue)로 나눠 각 하위 이슈가 코드베이스·현재 상태 확인부터 시작하게 한다. 본문은 이 스킬의 템플릿, 설정은 `.claude/github-issue.yml`. 사용자가 "이슈 만들어/생성해/작성해", "에픽 만들어", "하위 이슈로 나눠", "이슈 정리", "작업 계획을 이슈로" 라고 하거나, 나중에 할 작업·확인할 것이 생겼을 때, 이슈에 결정을 덧붙이거나 닫을 때 쓴다.
 ---
 
 # GitHub issues
 
 The reader is whoever picks the work up later — often an agent in a new session with nothing but the issue. From the issue alone they must know what to do and why, what a person still has to decide, which files to open, and what is already done.
 
-Flow: **repo and config → duplicates and ID → size (issue or epic) → body from the template → labels → create → update / close**.
+Flow: **repo and config → duplicates and ID → investigate → size (issue or epic) → body from the template → labels → create → update / close**.
 
 Output language: the config's `language`, else the repo docs' language, else the user's. Never translate code identifiers, paths, endpoints, IDs or config keys.
 
@@ -27,13 +27,16 @@ gh issue list -R <repo> --state all --search "<PREFIX>- in:title" --limit 200 --
 - A matching issue exists → comment on it (decisions also go into its "Decision log") instead of creating one.
 - Title per `title_format` (default `[<PREFIX>-<number>] <summary>`), next number after the highest existing one. IDs are never renumbered. No fitting prefix → a new short uppercase one, added to the config (say so).
 
-## 3. Size: one issue = one PR
+## 3. Investigate, then size: one issue = one PR
 
-An issue is what one PR finishes: one reviewable change in one area. Anything bigger is an **epic** with sub-issues.
+**Investigate before planning.** Open the code the work touches and check its current state: the files and functions involved, how it behaves now (file:line, a real run or response), recent commits and open PRs/issues on the same files, existing tests. Plan from what you saw, not from the request's wording — this is where Target, Current state and the split come from.
 
-1. **Epic first** ([assets/epic-template.md](assets/epic-template.md)): overview, the decisions needed before splitting ("Needs user review"), scope, the planned sub-issues with their order, done when.
+An issue is what one PR finishes: one reviewable change in one area. Anything bigger is an **epic** with sub-issues. When in doubt — more than one PR, several areas or layers, steps that depend on each other, or a design not yet settled — make the epic: a task list up front plans better than one big issue.
+
+1. **Epic first — the task list** ([assets/epic-template.md](assets/epic-template.md)): overview, the decisions needed before splitting ("Needs user review"), scope, the full list of planned sub-issues with their order, done when. Create the epic before any sub-issue.
 2. **Review**: sub-issues that depend on an open review item wait until it is decided; the rest can be created now.
-3. **Sub-issues**: `gh issue create … --parent <epic N>`, each with the normal template and its own ID. Then replace the epic's planned list with `#N` and fill each sub-issue's "Order".
+3. **Sub-issues**, one per task in the list: `gh issue create … --parent <epic N>`, each with the normal template and its own ID. Then replace the epic's planned list with `#N` and fill each sub-issue's "Order".
+4. **Every sub-issue starts with a check.** The first "Work" item is always the codebase and current-state check (§4): it is picked up later, often in a new session after its siblings merged, so what the issue says may no longer hold.
 
 Link **only** as GitHub sub-issues (`--parent`, `gh issue edit <epic> --add-sub-issue <N,…>`). No "Epic: #N" / "Part of #N" text or labels — text links do not count toward the epic's progress, so it never closes. Convert old text links with `--add-sub-issue`. Decisions in the epic's log apply to every sub-issue; a sub-issue's log holds only its own.
 
@@ -48,7 +51,7 @@ Always this skill's templates — [assets/issue-template.md](assets/issue-templa
 | Target | changed or affected files and folders (backticks) you actually opened, the functions/types and what changes. Another repo only if it changes too. Related `#N` on the last line |
 | Order | `Prerequisite: #N` + reason (same part of a file, assumes its result, same migration number or versioned doc) and `Parallel OK: #M`, else "None". implement will not start while a prerequisite is open |
 | Current state | current behavior with evidence (file:line, real responses), personal data and tokens removed |
-| Work | ordered checklist; a short code block for a design |
+| Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in, run `verify` for a baseline; anything different → update the issue before changing code |
 | Done when | checklist of verify commands (the config's `verify`) and behaviors to check |
 | Decision log | `\| date \| decision \|` — only what the user decided, dated |
 
