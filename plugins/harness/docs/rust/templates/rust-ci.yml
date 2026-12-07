@@ -7,18 +7,42 @@
 #   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies: fine-grained token, Contents: Read on those repos
 name: rust
 
-# Runs on release PRs (develop → deploy) only; work PRs into develop are checked locally with verify.
-# With CD set up (harness github-cd skill), the merge builds images and the deploy → production branch merge deploys.
+# Actions minutes are billed, so this runs once per release: on the release PR (head develop → deploy) and by hand
+# (workflow_dispatch). Work PRs into develop are checked locally with verify, DB tests and `sqlx prepare --check` included.
+# No push trigger on deploy: with CD (harness github-cd skill) release.yml does not re-run these checks; its `gate` job
+# looks up this job's result (check name `check` — keep the job name) on the merged PR head with the same tree.
+# A PR into deploy from another branch is skipped. `hotfix/*` passes release's gate on local verify alone; any other
+# branch: run this workflow by hand on it first. The hotfix's merge back into develop gets no CI either (local verify);
+# the next release PR checks it.
+# Library repo (no deploy flow): use rust-lib-ci.yml instead.
 on:
   pull_request:
     branches: [deploy]
+  workflow_dispatch:
+
+# One run per PR: a new push cancels the previous run.
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   check:
+    # Release PRs (head develop) and manual runs only.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'develop'
     runs-on: ubuntu-latest
+    # Repos with a DB: uncomment, plus the "Schema" and "DB tests" steps below.
+    # services:
+    #   postgres:
+    #     image: postgres:16
+    #     env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: app }
+    #     ports: ["5432:5432"]
+    #     options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    # env:
+    #   DATABASE_URL: postgres://postgres:postgres@localhost:5432/app
+    #   SQLX_OFFLINE: "true" # build from .sqlx; a query missing there fails the build here too
     steps:
       - uses: actions/checkout@v4
 
@@ -36,13 +60,21 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # No separate `cargo build`: clippy --all-targets and test compile everything.
       # List each supported feature combination if the crate has features.
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      # Tests needing a DB (e.g. db_enum_test.rs) need a postgres service and DATABASE_URL here.
       - name: Test
         run: cargo test --workspace
+
+      # Repos with a DB: the schema the tests need (baseline + migrations, or `sqlx migrate run`), then the
+      # #[ignore]d DB tests (e.g. db_enum_test.rs). `cargo sqlx prepare --check` stays local (required before every PR):
+      # no sqlx-cli install here — SQLX_OFFLINE builds already fail on a query missing from .sqlx.
+      # - name: Schema
+      #   run: for f in migrations/*.sql; do psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -1 -f "$f"; done
+      # - name: DB tests
+      #   run: cargo test --workspace -- --ignored --test-threads=1
 
       # Harness scripts. Pin `ref` to a harness tag or commit for reproducible runs.
       - name: Fetch harness scripts

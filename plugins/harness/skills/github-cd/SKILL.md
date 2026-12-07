@@ -7,7 +7,7 @@ description: 저장소에 GitHub Actions CD(deploy 브랜치 → Docker Hub 이�
 
 Adds release + deploy workflows to a repo that already has the branch strategy and CI from init (`workspace-claude-md`): `develop` (work) → `deploy` (release candidate, CI on the PR) → production branch (`main`/`master`). This skill adds:
 
-- **release** — push to `deploy` builds each deploy unit's image on the runner and pushes it to Docker Hub, tagged by the **git tree hash** (`git rev-parse HEAD^{tree}`): the only value the `deploy` push and the `deploy` → production merge share.
+- **release** — push to `deploy` (after `gate` confirms the merged release PR's `check` passed for the same tree; checks are not re-run) builds each deploy unit's image on the runner and pushes it to Docker Hub, tagged by the **git tree hash** (`git rev-parse HEAD^{tree}`): the only value the `deploy` push and the `deploy` → production merge share.
 - **cd** — push to the production branch checks the images exist, SSHes to the server and swaps to them. The server never builds.
 
 Templates: [templates/](templates/). Output language: reports follow the user's language; files written into the repo follow its own conventions.
@@ -108,6 +108,8 @@ Production branch: `<main|master>`. Tag: git tree hash (`git rev-parse HEAD^{tre
 Release:
 - Merge every PR to ship into `develop` **before** opening `develop` → `deploy`. The deploy ships what `develop` held at that merge; a PR merged later needs another release PR.
 - The production branch gets only `deploy` merges — never a commit of its own. Any other change makes its tree hash differ from every image tag, and cd.yml stops at "Images exist".
+- Releases go through `develop`: `gate` stops the image when no PR head with the same tree passed `check`.
+- Hotfix: branch `hotfix/<name>` from `deploy`, run `verify` locally, PR into `deploy` and merge — `gate` passes it without CI (a warning on the run), always through a PR (a direct push to `deploy` has no PR and is stopped). Then merge `deploy` into `develop` (PR, local `verify`, no CI) **before** the next release PR: otherwise the merged `deploy` tree differs from the `develop` head and `gate` stops that release. Any other branch name needs `gh workflow run rust.yml --ref <branch>` (passing) first.
 - Re-running release overwrites the same tree-hash tag; a redeploy always re-pulls (cd.yml does).
 - Server `compose.prod.yaml`/`.env` changes are applied by hand, reviewed, before the `deploy` → production merge.
 ````

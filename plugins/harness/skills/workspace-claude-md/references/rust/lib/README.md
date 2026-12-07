@@ -11,6 +11,14 @@ For API client libraries and other crates used by other crates or repos. Common 
 - Providers live directly in `src/<provider>/` (the library is its integrations; no `integrations/` folder), each with `errors.rs` (provider `pub enum Error`) and `constants.rs`; `src/errors.rs` wraps them into the crate `Error`/`Result`. Shared non-HTTP helpers in `src/support/` (CLEAN_ARCHITECTURE §3).
 - **Logging**: `tracing` macros only; no `println!`/`eprintln!`, no subscriber installed (CODE_STYLE §6).
 - **Environment variables**: read through one shared helper; each name is a constant of the provider that uses it (CODE_STYLE §1).
+- **CI**: harness `docs/rust/templates/rust-lib-ci.yml` — nothing on PRs (local checks are the gate), manual / `v*` tag / weekly `minimal-versions`.
+- **Minimal versions**: when a dependency's version bound in `Cargo.toml` changes, run `minimal-versions` locally before the PR, in a throwaway copy so `Cargo.lock` and the tree stay unchanged:
+
+  ```sh
+  d=$(mktemp -d) && git ls-files -z --cached --others --exclude-standard | rsync -a --from0 --files-from=- . "$d" && cd "$d"
+  cargo +nightly update -Z direct-minimal-versions && cargo +nightly check --workspace --all-features --all-targets
+  cd - && rm -rf "$d"
+  ```
 - Tests that call live services stay `#[ignore]`. No response files captured from a live server; hand-written minimal samples only (CODE_STYLE §8).
 
 ## Template
