@@ -11,7 +11,9 @@ name: rust
 # (workflow_dispatch). Work PRs into develop are checked locally with verify, DB tests and `sqlx prepare --check` included.
 # No push trigger on deploy: with CD (harness github-cd skill) release.yml does not re-run these checks; its `gate` job
 # looks up this job's result (check name `check` — keep the job name) on the merged PR head with the same tree.
-# A PR into deploy from another branch (hotfix) is skipped: run this workflow by hand on that branch first.
+# A PR into deploy from another branch is skipped. `hotfix/*` passes release's gate on local verify alone; any other
+# branch: run this workflow by hand on it first. The hotfix's merge back into develop gets no CI either (local verify);
+# the next release PR checks it.
 # Library repo (no deploy flow): use rust-lib-ci.yml instead.
 on:
   pull_request:

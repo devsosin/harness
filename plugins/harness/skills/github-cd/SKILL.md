@@ -108,7 +108,8 @@ Production branch: `<main|master>`. Tag: git tree hash (`git rev-parse HEAD^{tre
 Release:
 - Merge every PR to ship into `develop` **before** opening `develop` → `deploy`. The deploy ships what `develop` held at that merge; a PR merged later needs another release PR.
 - The production branch gets only `deploy` merges — never a commit of its own. Any other change makes its tree hash differ from every image tag, and cd.yml stops at "Images exist".
-- Every release goes through `develop`: `gate` stops the image when no PR head with the same tree passed `check`. A hotfix PR from another branch needs `gh workflow run rust.yml --ref <branch>` (passing) before merging; otherwise run it after and re-run release.
+- Releases go through `develop`: `gate` stops the image when no PR head with the same tree passed `check`.
+- Hotfix: branch `hotfix/<name>` from `deploy`, run `verify` locally, PR into `deploy` and merge — `gate` passes it without CI (a warning on the run), always through a PR (a direct push to `deploy` has no PR and is stopped). Then merge `deploy` into `develop` (PR, local `verify`, no CI) **before** the next release PR: otherwise the merged `deploy` tree differs from the `develop` head and `gate` stops that release. Any other branch name needs `gh workflow run rust.yml --ref <branch>` (passing) first.
 - Re-running release overwrites the same tree-hash tag; a redeploy always re-pulls (cd.yml does).
 - Server `compose.prod.yaml`/`.env` changes are applied by hand, reviewed, before the `deploy` → production merge.
 ````
