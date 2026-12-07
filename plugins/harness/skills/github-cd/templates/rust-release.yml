@@ -11,6 +11,10 @@
 #   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
 #   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies (same token as rust-ci.yml)
 # A missing Docker Hub repo is created on first push.
+# Checks are not re-run here (rust-ci.yml runs once, on the release PR). `gate` lets the image job run only when a PR
+# merged into deploy at this commit has a head with the same tree as this commit and a successful `check` on that head.
+# Hotfix PRs from a branch other than develop skip CI: run rust.yml by hand on that branch before merging, or re-run
+# this workflow after doing so.
 name: release
 
 on:
@@ -19,9 +23,32 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Same tree passed check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
+          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.base.ref == "deploy") | .head.sha'); do
+            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            # Several re-runs: the latest one counts. Skipped runs (hotfix PR head ≠ develop) are ignored, so a manual run counts.
+            res=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=check" --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion != "skipped")] | sort_by(.started_at) | last | .conclusion')
+            if [ "$res" = success ]; then echo "check passed: $head (tree $tree)"; exit 0; fi
+          done
+          echo "::error::no successful rust check for tree $tree — pass the release PR's check (or run rust by hand on the branch), then re-run this workflow"
+          exit 1
+
   image:
+    needs: gate
     runs-on: ubuntu-latest
     strategy:
       matrix:

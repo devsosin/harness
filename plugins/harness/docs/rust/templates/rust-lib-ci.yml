@@ -1,0 +1,84 @@
+# CI for a library crate (no deploy flow) — services use rust-ci.yml. Copy to .github/workflows/rust.yml.
+# Needs templates/lints.toml in Cargo.toml and templates/clippy.toml at the root.
+# Actions minutes are billed, so nothing runs on PRs or pushes: local verify is the gate for every PR.
+# `check` runs by hand (`gh workflow run rust.yml --ref <branch>`, for a clean-machine check) and on release tags v*;
+# `minimal-versions` also runs weekly. Changing a dependency's lower bound in Cargo.toml: run minimal-versions locally
+# first (workspace-claude-md references/rust/lib/README.md).
+# Settings → Secrets and variables → Actions:
+#   Name                  Kind      Value
+#   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies: fine-grained token, Contents: Read on those repos
+name: rust
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "0 18 * * 0" # Sunday 18:00 UTC = Monday 03:00 KST
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    # The weekly schedule runs minimal-versions only.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Private git dependencies: uncomment.
+      # - run: |
+      #     git config --global url."https://x-access-token:${{ secrets.WORKSPACE_REPOS_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      #     echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # List each supported feature combination (e.g. --all-features, default, --no-default-features --lib, each feature).
+      - name: Clippy
+        run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --all-features
+
+      # Pin `ref` to a harness tag or commit for reproducible runs.
+      - name: Fetch harness scripts
+        uses: actions/checkout@v4
+        with:
+          repository: devsosin/harness
+          ref: main
+          path: .harness
+          sparse-checkout: plugins/harness/skills/code-order/scripts
+
+      # Add the existing directories among tests, examples, benches.
+      - name: Item order
+        run: node .harness/plugins/harness/skills/code-order/scripts/rust.mjs src
+
+  # Cargo.lock is not committed for a library (dependents own the lock). `check` builds the newest versions;
+  # this builds the direct-dependency lower bounds written in Cargo.toml.
+  minimal-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve direct minimal versions
+        run: cargo update -Z direct-minimal-versions
+
+      # Same feature combinations as Clippy above.
+      - name: Check
+        run: cargo check --workspace --all-features --all-targets
