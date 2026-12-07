@@ -72,7 +72,8 @@ Run from this repo's root. <Host Rust | Docker: prefix with `docker compose -p <
 | `cargo clippy --all-targets -- -D warnings` | lint |
 | `cargo test` | unit + integration (needs `DATABASE_URL` or PG* env) |
 | `harness:code-order` skill on `src tests` | item order (CODE_STYLE §7) |
-| `cargo sqlx prepare --check -- --all-targets` | `.sqlx/` up to date (workspace: `cargo sqlx prepare --workspace --check -- --all-targets`) |
+| `cargo test -- --ignored --test-threads=1` | DB tests (scratch Postgres with baseline + all migrations; required before every PR) |
+| `cargo sqlx prepare --check -- --all-targets` | `.sqlx/` up to date (workspace: `cargo sqlx prepare --workspace --check -- --all-targets`; required before every PR, never run in CI) |
 | `cargo run` | dev server on `127.0.0.1:8080` (needs `.env`: <KEY names>) |
 | `docker build -t <name> .` | production image |
 
