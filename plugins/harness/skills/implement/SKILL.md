@@ -37,6 +37,7 @@ Turn "Done when" and "Work" into a test list; each test proves at least one item
 ## 3. Implement
 
 - **Only the issue's scope.** Other problems go on a "found, not fixed" list and become issues (github-issue) at the end.
+- New module, domain or feature → first find the closest existing one of the same kind (sibling domain, similar feature) and copy its folder and file split and where its constants live; name it in the PR.
 - Search before creating a constant, helper or client (CLEAN_ARCHITECTURE §8 names); add to the owner's file.
 - Align with the guides only in the code this issue touches.
 - Commit per unit of work in the github-pr §2 format; add files by path.
@@ -48,7 +49,7 @@ Turn "Done when" and "Work" into a test list; each test proves at least one item
 2. Every `verify` command (none → the guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). With `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (fix as a separate `style:` commit).
 3. Against the baseline: zero new failures; count changes match the intent (bars in the references).
 4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
-5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files.
+5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files; new modules against their reference module (structure, constants only in `constants.rs`, no duplicate constants, file size).
 
 The same failure three times → stop and report what you tried.
 
