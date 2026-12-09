@@ -7,7 +7,8 @@
 # Lints already on by default (ptr_arg, borrowed_box, wrong_self_convention,
 # new_without_default, unnecessary_unwrap, len_without_is_empty, items_after_test_module (§7), ...)
 # are not repeated.
-# Only too_many_lines is taken from clippy::pedantic; the group itself stays off.
+# Single lints taken from clippy::pedantic (too_many_lines, enum_glob_use) and
+# clippy::restriction (absolute_paths); the groups themselves stay off.
 
 [lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }
@@ -19,7 +20,9 @@ unwrap_used = "warn"                 # §5
 dbg_macro = "warn"                   # §8
 todo = "warn"                        # §8
 undocumented_unsafe_blocks = "warn"  # §8
-wildcard_imports = "warn"            # §7 (use super::* in test modules is allowed)
+wildcard_imports = "warn"            # §7 (use super::* in test modules and prelude globs are allowed)
+enum_glob_use = "warn"               # §7 (wildcard_imports does not cover `use Enum::*`)
+absolute_paths = "warn"              # §7 (segment limit in clippy.toml)
 needless_for_each = "warn"           # §8
 fn_params_excessive_bools = "warn"   # §2
 too_many_lines = "warn"              # §8 (threshold in clippy.toml)
