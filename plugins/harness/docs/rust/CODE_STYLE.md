@@ -76,7 +76,9 @@ Keeps one value in one place, so a rename or a new variant cannot miss a copy.
 
 ## 7. Imports and item order
 
-- No glob imports, except `use super::*` in test modules `[lint: wildcard_imports]`. Import types and traits by name; call free functions from other modules through their module (`mem::swap(..)`).
+- `use` lines sit at the top of the file (or of an inline module such as `mod tests`), not inside functions, so a file's dependencies read in one place.
+- No long paths in code: import types and traits by name, and call free functions from other modules through their module — `order::place(..)`, `mem::swap(..)`, not `crate::domain::order::place(..)` or `std::env::current_dir()` `[lint: absolute_paths]`. On a name clash keep the module path (`fmt::Result`, `io::Result`) rather than an `as` alias, which hides the original name from search; a trait needed only for its methods is `use std::io::Write as _;`.
+- No glob imports, except `use super::*` in test modules and a crate's `prelude` `[lint: wildcard_imports, enum_glob_use]`.
 
 Top-level items in a file follow this order `[order]` (checked and applied by the `code-order` skill, `scripts/rust.mjs`):
 
