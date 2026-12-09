@@ -45,6 +45,19 @@ Server layout (`compose.prod.yaml`, edge nginx, certbot): the `harness:local-run
 
 Fill in: `<production-branch>`, `<namespace>/<image>`, the release matrix (one entry per deploy unit/target), `IMAGES` or `TARGETS` (same images as the matrix), `WAIT_SEC`/`PRE_DEPLOY` (compose-cd), `SERVE` (files-cd). Several servers: uncomment the `strategy.matrix.server` + `environment:` block in cd.yml and list one Environment per server.
 
+Extra gates that look up another workflow's runs (e.g. cd.yml checking that `release.yml` succeeded for the same tree): never filter with `status=success` (or `conclusion=`) in the query — the runs API returns only part of the successful runs under that filter, and a just-finished run can be missing, so the gate fails and blocks the deploy. List without it, filter in jq, and look again a few times:
+
+```bash
+for i in 1 2 3; do
+  shas=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?branch=deploy&per_page=50" \
+    --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .head_sha')
+  # … match $shas against the current tree, `break` on a match …
+  [ "$i" -lt 3 ] && sleep 10
+done
+```
+
+The templates' own gates do not use the runs list: cd.yml checks the images exist (`docker manifest inspect`), release.yml's `gate` reads `check-runs?check_name=check`.
+
 Volume mode — one-shot service per target. The image's ENTRYPOINT copies `/dist` into `/dst/releases/<RELEASE>` and swaps `/dst/current`; without the ENTRYPOINT `compose run` copies nothing.
 
 ```yaml
