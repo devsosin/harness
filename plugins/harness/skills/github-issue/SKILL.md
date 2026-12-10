@@ -55,7 +55,7 @@ Always this skill's templates — [assets/issue-template.md](assets/issue-templa
 | Done when | checklist of verify commands (the config's `verify`) and behaviors to check |
 | Decision log | list items `- YYYY-MM-DD: decision` — only what the user decided |
 
-**No Markdown tables** in issue bodies or comments — they are hard to read on GitHub. Use headings, bullet lists and checklists; for per-item fields write one bullet per item (`- `item` — field: value, field: value`) or nested bullets.
+**No Markdown tables** in issue bodies or comments — they are hard to read on GitHub. Use headings, bullet lists and checklists; for per-item fields write one bullet per item (`- <item> — <field>: <value>, <field>: <value>`) or nested bullets.
 
 Never write secrets or `.env` values (key names only). Be careful with internal URLs, accounts and customer data in public repos.
 
