@@ -66,7 +66,7 @@ github-pr skill. Title = issue title; body = commit summary + §4 results + ever
 One body edit (`gh issue edit <N> --body-file`):
 
 - **Work**: tick what is done. **Done when**: tick only items with §4.4 evidence.
-- **Decision log**: a dated row per decision **the user** made during this work. Your own choices go in the PR body. Tick a review item only when the user answered it.
+- **Decision log**: a dated list item per decision **the user** made during this work. Your own choices go in the PR body. Tick a review item only when the user answered it.
 
 Comment: the PR link, what is not done, unverified items with the reason, new user checks.
 

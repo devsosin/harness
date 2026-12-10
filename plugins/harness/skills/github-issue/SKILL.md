@@ -53,7 +53,9 @@ Always this skill's templates — [assets/issue-template.md](assets/issue-templa
 | Current state | current behavior with evidence (file:line, real responses), personal data and tokens removed |
 | Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in, run `verify` for a baseline; anything different → update the issue before changing code |
 | Done when | checklist of verify commands (the config's `verify`) and behaviors to check |
-| Decision log | `\| date \| decision \|` — only what the user decided, dated |
+| Decision log | list items `- YYYY-MM-DD: decision` — only what the user decided |
+
+**No Markdown tables** in issue bodies or comments — they are hard to read on GitHub. Use headings, bullet lists and checklists; for per-item fields write one bullet per item (`- `item` — field: value, field: value`) or nested bullets.
 
 Never write secrets or `.env` values (key names only). Be careful with internal URLs, accounts and customer data in public repos.
 
@@ -73,7 +75,7 @@ Report the link (`[owner/repo#N](URL)`) and the open review items. From a task c
 
 ## 7. Update and close
 
-- A person decided or confirmed something → comment, tick the "Needs user review" item, add a "Decision log" row (`gh issue edit -R <repo> <N> --body-file …`); remove the review label when none is open.
+- A person decided or confirmed something → comment, tick the "Needs user review" item, add a "Decision log" item (`gh issue edit -R <repo> <N> --body-file …`); remove the review label when none is open.
 - Work PRs carry `Closes #N` (`owner/repo#N` across repos) when they finish the issue, `Refs #N` when partial; after a partial PR merges, update the issue with what is left (implement §7).
 - **Epics do not close by themselves.** When a sub-issue closes, check `gh issue view <epic> --json subIssuesSummary`; `completed == total` and the epic's other "Done when" items checked → close the epic with a comment listing the sub-issues.
 - Order changed → update "Order" in both issues.
