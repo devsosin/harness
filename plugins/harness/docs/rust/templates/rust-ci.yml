@@ -7,22 +7,21 @@
 #   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies: fine-grained token, Contents: Read on those repos
 name: rust
 
-# Actions minutes are billed, so this runs once per release: on the release PR (head develop → deploy) and by hand
-# (workflow_dispatch). Work PRs into develop are checked locally with verify, DB tests and `sqlx prepare --check` included.
-# No push trigger on deploy: with CD (harness github-cd skill) release.yml does not re-run these checks; its `gate` job
-# looks up this job's result (check name `check` — keep the job name) on the merged PR head with the same tree.
-# A PR into deploy from another branch is skipped. `hotfix/*` passes release's gate on local verify alone; any other
-# branch: run this workflow by hand on it first. The hotfix's merge back into develop gets no CI either (local verify);
-# the next release PR checks it.
+# Local verify is the merge condition: every PR, the release PR (develop → deploy) included, passes
+# scripts/verify.sh (templates/verify.sh — the same steps in the same order, plus DB tests and
+# `cargo sqlx prepare --check`) before merging, with its summary in the PR body. Actions minutes are billed,
+# so this workflow has no pull_request or push trigger: it runs only by hand (workflow_dispatch), for a
+# clean-machine check of a branch: `gh workflow run rust.yml --ref <branch>`.
+# With CD (harness github-cd skill) release.yml does not look at this workflow: its `gate` only checks that the
+# deploy commit came from a merged PR with the same tree, and the release image build compiles the binary.
+# Keep the job steps in step with verify.sh when either changes.
 # Library repo (no deploy flow): use rust-lib-ci.yml instead.
 on:
-  pull_request:
-    branches: [deploy]
   workflow_dispatch:
 
-# One run per PR: a new push cancels the previous run.
+# One run per branch: a new run cancels the previous one.
 concurrency:
-  group: rust-${{ github.event.pull_request.number || github.ref }}
+  group: rust-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -30,8 +29,6 @@ env:
 
 jobs:
   check:
-    # Release PRs (head develop) and manual runs only.
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'develop'
     runs-on: ubuntu-latest
     # Repos with a DB: uncomment, plus the "Schema" and "DB tests" steps below.
     # services:
@@ -69,7 +66,7 @@ jobs:
         run: cargo test --workspace
 
       # Repos with a DB: the schema the tests need (baseline + migrations, or `sqlx migrate run`), then the
-      # #[ignore]d DB tests (e.g. db_enum_test.rs). `cargo sqlx prepare --check` stays local (required before every PR):
+      # #[ignore]d DB tests (e.g. db_enum_test.rs). `cargo sqlx prepare --check` runs in verify.sh only:
       # no sqlx-cli install here — SQLX_OFFLINE builds already fail on a query missing from .sqlx.
       # - name: Schema
       #   run: for f in migrations/*.sql; do psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -1 -f "$f"; done
