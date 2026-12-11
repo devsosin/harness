@@ -68,6 +68,7 @@ Run from this repo's root. <Host Rust | Docker: prefix with `docker compose -p <
 
 | Command | What |
 |---|---|
+| `scripts/verify.sh` | every check below in CI order, DB tests and `sqlx prepare --check` on a fresh PostgreSQL 16 it starts and removes (container IP inside an agent container); the merge condition for every PR — paste its summary into the PR body |
 | `cargo fmt --check` | format |
 | `cargo clippy --all-targets -- -D warnings` | lint |
 | `cargo test` | unit + integration (needs `DATABASE_URL` or PG* env) |
@@ -75,7 +76,7 @@ Run from this repo's root. <Host Rust | Docker: prefix with `docker compose -p <
 | `cargo test -- --ignored --test-threads=1` | DB tests (scratch Postgres with baseline + all migrations; required before every PR) |
 | `cargo sqlx prepare --check -- --all-targets` | `.sqlx/` up to date (workspace: `cargo sqlx prepare --workspace --check -- --all-targets`; required before every PR, never run in CI) |
 | `cargo run` | dev server on `127.0.0.1:8080` (needs `.env`: <KEY names>) |
-| `docker build -t <name> .` | production image |
+| `DOCKER_BUILDKIT=0 docker build --build-arg BIN=<bin> -t <name> .` | production image (works in an agent container without secret mounts; with them, not verifiable there — check the next release run) |
 
 Refactoring: clippy → find references → `ponytail:ponytail-audit` (Skill tool) → Graphify only if needed (output in `/tmp`).
 

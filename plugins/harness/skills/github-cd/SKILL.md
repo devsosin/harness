@@ -5,9 +5,9 @@ description: 저장소에 GitHub Actions CD(deploy 브랜치 → Docker Hub 이�
 
 # GitHub Actions CD
 
-Adds release + deploy workflows to a repo that already has the branch strategy and CI from init (`workspace-claude-md`): `develop` (work) → `deploy` (release candidate, CI on the PR) → production branch (`main`/`master`). This skill adds:
+Adds release + deploy workflows to a repo that already has the branch strategy and CI from init (`workspace-claude-md`): `develop` (work) → `deploy` (release candidate) → production branch (`main`/`master`). This skill adds:
 
-- **release** — push to `deploy` (after `gate` confirms the merged release PR's `check` passed for the same tree; checks are not re-run) builds each deploy unit's image on the runner and pushes it to Docker Hub, tagged by the **git tree hash** (`git rev-parse HEAD^{tree}`): the only value the `deploy` push and the `deploy` → production merge share.
+- **release** — push to `deploy` (after `gate` confirms the commit is the merge of a PR into `deploy` whose head has the same tree; no checks run on GitHub, local verify is the merge condition for every PR) builds each deploy unit's image on the runner and pushes it to Docker Hub, tagged by the **git tree hash** (`git rev-parse HEAD^{tree}`): the only value the `deploy` push and the `deploy` → production merge share.
 - **cd** — push to the production branch checks the images exist, SSHes to the server and swaps to them. The server never builds.
 
 Templates: [templates/](templates/). Output language: reports follow the user's language; files written into the repo follow its own conventions.
@@ -41,6 +41,8 @@ Copy into the repo; workflow names become `.github/workflows/release.yml` and `c
 | Frontend, compose nginx, named volume | `frontend.Dockerfile` | `frontend-release.yml` | `files-cd.yml`, `SERVE: volume` | `<target>-assets` service (below) |
 | Frontend in its own nginx image | `frontend-nginx.Dockerfile` | `frontend-release.yml` | `compose-cd.yml` | `compose.prod.yaml` service for the image |
 
+Rust service: the repo also needs `scripts/verify.sh` (harness `docs/rust/templates/verify.sh`, normally copied at init) and a `rust.yml` with only `workflow_dispatch` — an older `rust.yml` that runs on the release PR is replaced by the current template, since `gate` no longer reads its result.
+
 Server layout (`compose.prod.yaml`, edge nginx, certbot): the `harness:local-run` skill `references/deploy.md`.
 
 Fill in: `<production-branch>`, `<namespace>/<image>`, the release matrix (one entry per deploy unit/target), `IMAGES` or `TARGETS` (same images as the matrix), `WAIT_SEC`/`PRE_DEPLOY` (compose-cd), `SERVE` (files-cd). Several servers: uncomment the `strategy.matrix.server` + `environment:` block in cd.yml and list one Environment per server.
@@ -56,7 +58,15 @@ for i in 1 2 3; do
 done
 ```
 
-The templates' own gates do not use the runs list: cd.yml checks the images exist (`docker manifest inspect`), release.yml's `gate` reads `check-runs?check_name=check`.
+The templates' own gates do not use the runs list: cd.yml checks the images exist (`docker manifest inspect`), release.yml's `gate` reads the commit's merged PRs (`commits/<sha>/pulls`) and compares tree hashes.
+
+Rust image (`rust.Dockerfile`): cargo-chef (pinned) builds the dependencies in their own `cook` layer, so a code-only release reuses it from the gha cache (`mode=max`) instead of rebuilding every dependency. Keep `ARG REVISION` right before the RUN that uses it (below `cook` and `COPY . .`): every RUN after an ARG depends on its value, and REVISION changes on every release. Private git dependencies: the Dockerfile's variant puts `--mount=type=secret,id=netrc` on the planner, cook and build RUNs with `CARGO_NET_GIT_FETCH_WITH_CLI=true`; the token is never a build-arg.
+
+The image build only proves the release binary compiles. Everything else (fmt, clippy, tests, DB tests, `cargo sqlx prepare --check`, item order) is local verify (`scripts/verify.sh`, harness `docs/rust/templates/verify.sh`), required before every PR.
+
+Checking a Dockerfile change before the PR:
+- No secret mount: build it, also inside an agent container — `DOCKER_BUILDKIT=0 docker build --build-arg BIN=<bin> .` — and record the result in the PR.
+- With secret mounts: BuildKit is required, and the agent container's Docker proxy blocks it. Do not build; list it in the PR as not verified, and check the next release run.
 
 Volume mode — one-shot service per target. The image's ENTRYPOINT copies `/dist` into `/dst/releases/<RELEASE>` and swaps `/dst/current`; without the ENTRYPOINT `compose run` copies nothing.
 
@@ -121,8 +131,9 @@ Production branch: `<main|master>`. Tag: git tree hash (`git rev-parse HEAD^{tre
 Release:
 - Merge every PR to ship into `develop` **before** opening `develop` → `deploy`. The deploy ships what `develop` held at that merge; a PR merged later needs another release PR.
 - The production branch gets only `deploy` merges — never a commit of its own. Any other change makes its tree hash differ from every image tag, and cd.yml stops at "Images exist".
-- Releases go through `develop`: `gate` stops the image when no PR head with the same tree passed `check`.
-- Hotfix: branch `hotfix/<name>` from `deploy`, run `verify` locally, PR into `deploy` and merge — `gate` passes it without CI (a warning on the run), always through a PR (a direct push to `deploy` has no PR and is stopped). Then merge `deploy` into `develop` (PR, local `verify`, no CI) **before** the next release PR: otherwise the merged `deploy` tree differs from the `develop` head and `gate` stops that release. Any other branch name needs `gh workflow run rust.yml --ref <branch>` (passing) first.
+- Every PR, the release PR `develop` → `deploy` included, passes local `scripts/verify.sh` before merging, with its summary in the PR body. GitHub runs no checks on PRs (`rust.yml` is manual only).
+- `deploy` changes only through a PR: `gate` builds the image only when the `deploy` commit is the merge of a PR whose head has the same tree (any head branch); a direct push is stopped.
+- Hotfix: branch `hotfix/<name>` from `deploy`, run `scripts/verify.sh`, PR into `deploy` and merge. Then merge `deploy` into `develop` (PR, `scripts/verify.sh`) **before** the next release PR: otherwise that release merge's tree differs from its `develop` head and `gate` stops it.
 - Re-running release overwrites the same tree-hash tag; a redeploy always re-pulls (cd.yml does).
 - Server `compose.prod.yaml`/`.env` changes are applied by hand, reviewed, before the `deploy` → production merge.
 ````
