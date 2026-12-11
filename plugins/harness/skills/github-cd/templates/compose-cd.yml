@@ -2,7 +2,7 @@
 # workflow pushed to Docker Hub and restarts with docker compose. Nothing is built on the server.
 # Used for Rust services and for a frontend served by its own nginx image (frontend-nginx.Dockerfile).
 # Copy to .github/workflows/cd.yml and replace <production-branch> (main or master, recorded in CLAUDE.md
-# "## Deploy"). PRs into it run nothing — the deploy PR already ran CI.
+# "## Deploy"). PRs into it run nothing — every PR passed local verify.
 # The server keeps compose.prod.yaml and .env in DEPLOY_DIR; this job never copies them.
 # When either changes, apply it on the server by hand before merging into the production branch.
 # Release order: merge every PR to ship into develop *before* the develop → deploy PR (a later merge needs
