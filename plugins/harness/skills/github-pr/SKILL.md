@@ -43,7 +43,7 @@ Refs #<issue number>
 - If a PR already exists, push more commits and align it with `gh pr edit --title/--body-file`.
 
 ## 4. After pushing
-- **Base `deploy` (release PR)**: GitHub CI runs on it. Watch it with `gh pr checks <n> -R <repo> --watch` and report the result; on failure, fix on the branch, push and watch again. PRs into `develop` (or another base without CI) rely on the local verify in §1.
+- Repos whose CI does not run on PRs (Rust services with `scripts/verify.sh`, any base, the release PR `develop` → `deploy` included): the local verify in §1 is the merge condition — its summary (the lines `scripts/verify.sh` prints at the end) goes into the PR body's verification section, for the tree that is pushed. Re-run it after any later push. Where a workflow does run on the PR, watch it with `gh pr checks <n> -R <repo> --watch` and report the result; on failure, fix on the branch, push and watch again.
 - If the default branch moved ahead and conflicts, merge the default branch instead of force-pushing, then re-run verify. If you must build on a prerequisite PR's branch, merge that branch (no rebase, no force push).
 - When merging several PRs in order: after each merge, merge the default branch into the next PR, re-run verify, then merge. Before merging a PR with migrations, verify generated files against a DB with those migrations applied (`cargo sqlx prepare --check` etc.); if the repo uses a shared dev DB, apply the migration there right after merging so other sessions share the same baseline.
 - Address review feedback in new commits. Merge only when the user asks (directly or relayed by a hub agent); for an issue's PR, merge, cleanup and the issue update run together as implement §7.

@@ -11,11 +11,11 @@
 #   DOCKERHUB_TOKEN       secret    Docker Hub access token, Read & Write
 #   WORKSPACE_REPOS_TOKEN secret    only with private git dependencies (same token as rust-ci.yml)
 # A missing Docker Hub repo is created on first push.
-# Checks are not re-run here (rust-ci.yml runs once, on the release PR). `gate` lets the image job run only when a PR
-# merged into deploy at this commit has a head with the same tree as this commit and a successful `check` on that head.
-# Hotfix: a PR into deploy from a `hotfix/*` branch skips CI (local verify is its check) — gate only matches the tree and
-# leaves a warning on the run. Push to deploy only through a PR: a direct push has no PR, so gate stops it.
-# Any other branch: run rust.yml by hand on it before merging, or after and re-run this workflow.
+# No checks run here: local verify (scripts/verify.sh) is the merge condition for every PR, the release PR
+# included, and the image build below proves the release binary compiles. `gate` lets the image job run only
+# when this commit came from a PR merged into deploy whose head has the same tree as this commit — any head
+# branch (develop, hotfix/*, …). A direct push to deploy has no PR, so gate stops it: push to deploy only
+# through a PR.
 name: release
 
 on:
@@ -25,13 +25,12 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  checks: read
 
 jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
-      - name: Same tree passed check
+      - name: Merged PR with the same tree
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -39,15 +38,18 @@ jobs:
         run: |
           set -euo pipefail
           tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
-          for pr in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.base.ref == "deploy") | "\(.head.sha):\(.head.ref)"'); do
-            head=${pr%%:*} ref=${pr#*:}
-            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
-            if [[ $ref == hotfix/* ]]; then echo "::warning::hotfix $ref — CI check skipped, local verify only (tree $tree)"; exit 0; fi
-            # Several re-runs: the latest one counts. Skipped runs (PR head not develop) are ignored, so a manual run counts.
-            res=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=check" --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion != "skipped")] | sort_by(.started_at) | last | .conclusion')
-            if [ "$res" = success ]; then echo "check passed: $head (tree $tree)"; exit 0; fi
+          # The merged PR can take a moment to show up for the merge commit: look a few times.
+          for i in 1 2 3; do
+            for pr in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.base.ref == "deploy" and .merged_at != null) | "\(.number):\(.head.sha):\(.head.ref)"'); do
+              IFS=: read -r num head ref <<< "$pr"
+              if [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ]; then
+                echo "PR #$num ($ref) merged into deploy, head $head has tree $tree"
+                exit 0
+              fi
+            done
+            [ "$i" -lt 3 ] && sleep 10
           done
-          echo "::error::no successful rust check for tree $tree — pass the release PR's check (or run rust by hand on the branch; hotfix branches are named hotfix/*), then re-run this workflow"
+          echo "::error::no PR merged into deploy at $SHA with tree $tree — deploy takes changes only through a PR (passing local verify); open one, merge it, and this workflow runs again"
           exit 1
 
   image:
@@ -84,10 +86,12 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          # Private git dependencies: uncomment. WORKSPACE_REPOS_TOKEN is a fine-grained token with
-          # Contents: Read on those repos only. Passed as a BuildKit secret, so it never enters a layer.
+          # Private git dependencies: uncomment, and use the Dockerfile's private variant (secret mount on the
+          # planner, cook and build RUNs). WORKSPACE_REPOS_TOKEN is a fine-grained token with Contents: Read on
+          # those repos only. Passed as a BuildKit secret, never as a build-arg, so it never enters a layer.
           # secrets: |
           #   netrc=machine github.com login x-access-token password ${{ secrets.WORKSPACE_REPOS_TOKEN }}
           push: true
+          # mode=max also caches the intermediate stages (cargo-chef cook = the dependencies).
           cache-from: type=gha,scope=${{ matrix.bin }}
           cache-to: type=gha,mode=max,scope=${{ matrix.bin }}

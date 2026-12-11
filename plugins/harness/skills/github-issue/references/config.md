@@ -39,6 +39,8 @@ labels:
 
 # Verify commands for "Done when" (optional). implement and github-pr run all of them before a PR.
 # Rust: lints come from [lints] in Cargo.toml + clippy.toml (harness docs/rust/templates). Workspace: add --workspace to clippy and test.
+# Rust service with scripts/verify.sh (harness docs/rust/templates/verify.sh): `verify: [scripts/verify.sh]` alone —
+# it runs these three plus the DB tests, `cargo sqlx prepare --check` and item order, and prints the PR body summary.
 verify:
   - cargo fmt --check
   - cargo clippy --all-targets -- -D warnings
