@@ -61,6 +61,8 @@ When documents disagree, follow this order and report the conflict instead of si
 
 - Backend tasks → `backend/`; frontend tasks → `frontend/`. Touch other folders only when the task says so.
 - Never modify `<legacy>/` (read-only reference).
+- Reuse before adding: before a new endpoint, table, module or dependency, look for an existing one (query, domain function, DTO, endpoint, config) you can extend. If you still add one, say in the PR why the existing one could not be reused.
+- Keep changes small: take the smallest diff that meets the requirement; no unrelated refactors, renames or reformatting in the same PR. Prefer additive changes to contracts (API, DB).
 - Generated files are regenerated with their tool, never edited by hand: `<.sqlx/>`, `<lockfiles>`, `<fixtures/*.generated.json>`.
 - Update `docs/` in the same task when requirements, screens, or APIs change. Keep IDs stable (mark removed items; do not renumber).
 
@@ -122,6 +124,7 @@ When documents disagree, follow this order and report the conflict instead of si
 - **§1 tree**: pick the lines a new session needs; don't paste the whole script output. One comment per line. Mark read-only folders in the tree and the table.
 - **§1 Reference repos**: only when the project has reference clones mounted (agent-hub `proj ref`). Write the container path `/refs/<repo>`, never the host path. Drop the subsection otherwise.
 - **§1 table "Notes"** is where cross-session hazards go: shared crates other sessions edit, folders that are git repos without a remote, things that must be cloned from elsewhere.
+- **§3 reuse and small-change rules**: keep both lines in every project, including when you re-sync an existing CLAUDE.md that lacks them. Add project examples if useful (e.g. which existing endpoint takes optional fields).
 - **§2**: the order differs by project type — see project-types.md. A prototype often has only `docs/product` → code.
 - **§4**: every command must have been run on this machine, or carry `(not verified: <why>)`. Prefer the `verify` list from `.claude/github-issue.yml` so the two never drift.
 - **Recreate-from-scratch** steps are worth writing even when nobody asked: they prove the migration files are complete (diff `pg_dump -s` of the rebuilt DB against the current one) and they let a session make a throwaway DB instead of writing to the shared one.

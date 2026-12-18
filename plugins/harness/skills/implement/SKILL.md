@@ -37,6 +37,8 @@ Turn "Done when" and "Work" into a test list; each test proves at least one item
 ## 3. Implement
 
 - **Only the issue's scope.** Other problems go on a "found, not fixed" list and become issues (github-issue) at the end.
+- **Reuse before creating.** Before a new endpoint, table, module, DTO or dependency, search for an existing one that can be extended (query, domain function, DTO, endpoint, config — e.g. an update endpoint that already accepts the field). Extend it when it fits; otherwise note the candidate and why it did not fit, for the PR.
+- **Smallest diff.** The smallest change that meets "Done when"; no unrelated refactors, renames or reformatting. Contract changes (API, DB) additive first.
 - New module, domain or feature → first find the closest existing one of the same kind (sibling domain, similar feature) and copy its folder and file split and where its constants live; name it in the PR.
 - Search before creating a constant, helper or client (CLEAN_ARCHITECTURE §8 names); add to the owner's file.
 - Align with the guides only in the code this issue touches.
@@ -49,13 +51,13 @@ Turn "Done when" and "Work" into a test list; each test proves at least one item
 2. Every `verify` command (none → the guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). With `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (fix as a separate `style:` commit).
 3. Against the baseline: zero new failures; count changes match the intent (bars in the references).
 4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
-5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files; new modules against their reference module (structure, constants only in `constants.rs`, no duplicate constants, file size).
+5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files; new modules against their reference module (structure, constants only in `constants.rs`, no duplicate constants, file size); nothing unrelated mixed in (refactors, renames, formatting); every new endpoint, table, module or dependency has its reuse note (§3).
 
 The same failure three times → stop and report what you tried.
 
 ## 5. PR
 
-github-pr skill. Title = issue title; body = commit summary + §4 results + every unverified "Done when" item.
+github-pr skill. Title = issue title; body = commit summary + §4 results + every unverified "Done when" item + for each new endpoint, table, module or dependency, the existing one considered and why it was not reused ("참고").
 
 - `Closes #N` when all of the issue's work is done and no review item is open; otherwise `Refs #N`.
 - Behavior depends on production data you cannot see → `Refs #N`; add to "Needs user review" the read-only query and what each result changes; add the `needs-review` label; quote the query in the report.
