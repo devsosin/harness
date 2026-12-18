@@ -38,7 +38,7 @@ From what the script showed, read:
 - Heads of the product, design and operations docs in `docs/` (version line, contents), and the purpose of `analysis/` if present.
 - compose files, Dockerfiles, `package.json` scripts — these, more than the docs, are the real commands.
 
-If a CLAUDE.md already exists, **edit it instead of rewriting.** Keep the rules the user built up (ways of working, prohibitions, decisions) and replace only stale paths and commands. Report what changed at the end.
+If a CLAUDE.md already exists, **edit it instead of rewriting.** Keep the rules the user built up (ways of working, prohibitions, decisions) and replace only stale paths and commands. Report what changed at the end. Keep the template §3 reuse and small-change rules; if the existing file lacks them, add them (repo CLAUDE.md too, in its scope section).
 
 ## 3. Classify — project type
 
@@ -78,6 +78,7 @@ Templates: root [references/root-template.md](references/root-template.md), Rust
 
 - **Language: CLAUDE.md body in English.** Code identifiers, paths, commands and IDs unchanged. The language rule for `docs/` (usually Korean) goes separately in CLAUDE.md's Documentation section. If the user names another language, use it.
 - **Folder structure as tree + table**: do not paste the script output; keep hand-picked lines with one-line comments. Per folder: "git repo (owner/name) / not", role, read-only or not. If the root is not a git repo, say so on the first line — it explains why `git` fails at the root.
+- **Reuse and small changes** (root template §3) are never dropped when filling in the template: they keep sessions from adding a new endpoint, module or table where extending an existing one would do.
 - **Point**: specs, designs and decisions by doc path. Writing the same thing in two places makes one go stale.
 - **Commands copy-paste runnable**: working folder, needed env var names, Windows Git Bash caveats (`MSYS_NO_PATHCONV=1`).
 - **One-line reasons**: prohibitions carry a reason (e.g. "never edit applied migrations — sqlx rejects the checksum"). With the reason, the next session can judge exceptions.
