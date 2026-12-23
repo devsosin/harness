@@ -5,92 +5,64 @@ description: GitHub 이슈를 받아 확인 → 테스트 → 구현 → 검증 
 
 # Implementing an issue
 
-Runs without anyone to answer mid-run (user → hub agent → this agent). Never wait for an answer: what needs a person goes into the issue's "Needs user review" and the final report. The only sources are the issue (body, comments, decision log) and the repo docs.
+Nobody answers mid-run, so never wait: what needs a person goes into the issue's "Needs user review" and the final report. The only sources are the issue and the repo docs.
 
-- **Run**: 1 prepare → 2 tests → 3 implement → 4 verify → 5 PR → 6 update the issue → **stop**.
-- **Merge instruction**: 7 merge → clean up → update the issue.
-- Several issues: §8 first.
+- **Run**: §1–§6, then **stop**. **Merge instruction** (from the user, directly or through the hub agent): §7.
+- Branch names, commits (one per unit of work), checks, PR text, merging: the github-pr skill.
+- **Several issues, an epic, or an issue with a parent** (`gh issue view <N> --json parent`) → read `references/several-issues.md` first.
 
-Output language: `language` in `.claude/github-issue.yml`, else the user's. Section names are the github-issue skill's glosses ("Needs user review" = `사용자 검토 필요`).
+Output language: `language` in `.claude/github-issue.yml`, else the user's. Section names are github-issue's glosses ("Needs user review" = `사용자 검토 필요`).
 
 ## 1. Prepare
 
-1. **Issue**: `gh issue view <N> -R <repo> --json number,title,state,labels,body,comments` (`--comments` alone omits the body). The decision log and comments override Work and Target. A sub-issue also follows its parent epic's decision log (`--json parent`, then read the parent). Given an epic itself → work its open sub-issues as several issues (§8); never implement the epic directly. Open "Needs user review" items (`- [ ]`): skip the parts they decide, do the rest, list them in the report — a guessed decision gets reverted.
-2. **Prerequisites** ("Order"): `gh issue view <M> --json state,closedByPullRequestsReferences`. Not closed with a merged PR → stop and report what remains. Build on its branch only when told to, and say so in the PR.
-3. **Repo**: `.claude/github-issue.yml` (`verify`, `test_env`), `CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`. Repo docs beat this skill and the guides.
-4. **Guides**, by the language of the files that change: `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`Cargo.toml`/`.rs` → `rust`). Frontend (`react`, `.ts`/`.tsx`) → `${CLAUDE_SKILL_DIR}/../frontend/SKILL.md` and the references its §0 names. No guide → repo conventions, noted in the PR. Missing lint config is out of scope (suggest in the PR's "Notes").
-5. **Test environment**: run `test_env.check`, else `verify` once. Something missing → bring it up from `test_env.setup` or the README as a temp stack ([references/environment.md](references/environment.md)). Still impossible → continue with partial verification: skipped checks under "Not verified", draft PR.
-6. **Branch**: `<type>/<id-lowercase>-<2–5 kebab words>` from the latest `origin/<default>` (e.g. `fix/auth-003-refresh-race`). One issue = one branch = one PR. Started on an unpushed tool branch (`claude/…`) → `git branch -m <name>`. Never commit to the default branch; a dirty working tree → report and stop.
+1. **Issue**: `gh issue view <N> -R <repo> --json number,title,state,labels,body,comments`. The decision log and comments override Work and Target. Open "Needs user review" items (`- [ ]`): skip the parts they decide, do the rest, list them in the report; never guess the decision.
+2. **Prerequisites** ("Order"): `gh issue view <M> --json state,closedByPullRequestsReferences`. Not closed with a merged PR → stop and report what remains. Build on its branch only when told to; say so in the PR.
+3. **Repo**: `.claude/github-issue.yml`, `CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`. Repo docs beat this skill and the guides.
+4. **Guides**, by the files that change: `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`.rs`/`Cargo.toml` → `rust`); React, `.ts`/`.tsx` → `${CLAUDE_SKILL_DIR}/../frontend/SKILL.md` and the references its §0 names. No guide → repo conventions, noted in the PR. Missing lint config → only suggest it.
+5. **Test environment**: run `test_env.check`, else `verify` once. Something missing → temp stack from `test_env.setup` or the README (`references/environment.md`). Impossible → partial verification: skipped checks "Not verified", draft PR.
+6. **Branch**: dirty working tree → report and stop. Else branch from the latest `origin/<default>`, named per github-pr §1. Never commit to the default branch.
 7. **Baseline**: run `verify`, record test names and pass/fail counts.
 
 ## 2. Classify and write tests
 
-Classify by the issue's content, not its labels. Mixed → split commits by kind and suggest splitting the issue in the report.
+By content, not labels. Mixed → split commits by kind, suggest splitting the issue.
 
-| Kind | Examples | Test principle | Read |
-|---|---|---|---|
-| New feature / bug fix | new API, rule change, bug | tests for the new behavior first, **see them fail**, then implement | [references/feature.md](references/feature.md) |
-| Refactor / legacy removal | moving structure, enums, removing paths or columns | remaining behavior **unchanged**; removed behavior proven gone | [references/refactor.md](references/refactor.md) |
+- **New feature / bug fix** → `references/feature.md`: tests for the new behavior first, **see them fail**, then implement.
+- **Refactor / legacy removal** → `references/refactor.md`: remaining behavior **unchanged**, removed proven gone.
 
-Turn "Done when" and "Work" into a test list; each test proves at least one item. Items no test can prove (production checks) go on the "Not verified" list. Follow the repo's existing tests; keep tests that need external services out of the default run (Rust `#[ignore]`); never claim a run you did not do. A tests-only first commit is fine.
+Turn "Done when" and "Work" into a test list; each test proves an item. What no test can prove → "Not verified"; depends on production data you cannot see → read `references/production-data.md`. Follow the repo's existing tests; those needing external services stay out of the default run (Rust `#[ignore]`). Never claim a run you did not do.
 
 ## 3. Implement
 
-- **Only the issue's scope.** Other problems go on a "found, not fixed" list and become issues (github-issue) at the end.
-- **Reuse before creating.** Before a new endpoint, table, module, DTO or dependency, search for an existing one that can be extended (query, domain function, DTO, endpoint, config — e.g. an update endpoint that already accepts the field). Extend it when it fits; otherwise note the candidate and why it did not fit, for the PR.
-- **Smallest diff.** The smallest change that meets "Done when"; no unrelated refactors, renames or reformatting. Contract changes (API, DB) additive first.
-- New module, domain or feature → first find the closest existing one of the same kind (sibling domain, similar feature) and copy its folder and file split and where its constants live; name it in the PR.
-- Search before creating a constant, helper or client (CLEAN_ARCHITECTURE §8 names); add to the owner's file.
-- Align with the guides only in the code this issue touches.
-- Commit per unit of work in the github-pr §2 format; add files by path.
-- Generated files, schema-derived files, migrations, versioned docs: [references/environment.md](references/environment.md). Never hand-edit generated files.
+- **Only the issue's scope**, smallest diff that meets "Done when"; no unrelated refactors, renames or reformatting, even to match the guides. Other problems → issues (github-issue) at the end.
+- **Reuse before creating.** Before a new endpoint, table, module, DTO, dependency, constant, helper or client, search for one to extend (CLEAN_ARCHITECTURE §8 names) and add to the owner's file. New endpoint, table, module or dependency → note the candidate and why it did not fit.
+- **New module, domain or feature** → copy the file split and constant placement of the closest existing one; name it in the PR.
+- Contract changes (API, DB) additive first.
+- Never hand-edit generated files; for those, migrations and versioned docs read `references/environment.md`.
 
 ## 4. Verify
 
-1. Default branch moved (`git fetch`; `git log HEAD..origin/<default>`) → merge it and re-measure the baseline (PR "Baseline").
-2. Every `verify` command (none → the guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). With `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (fix as a separate `style:` commit).
-3. Against the baseline: zero new failures; count changes match the intent (bars in the references).
+1. `git fetch`; default branch moved → merge it and re-measure the baseline (PR "Baseline").
+2. Run the checks and read the full diff per github-pr §1. Also check new modules against the one they copy (structure, constants only in `constants.rs`, no duplicates, file size) and the reuse notes (§3).
+3. Against the baseline: zero new failures; count changes match the intent (bars in the §2 references).
 4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
-5. Read `git diff <default>...HEAD` in full: unintended changes, debug code, references to deleted code, secrets, hand-made generated files; new modules against their reference module (structure, constants only in `constants.rs`, no duplicate constants, file size); nothing unrelated mixed in (refactors, renames, formatting); every new endpoint, table, module or dependency has its reuse note (§3).
 
 The same failure three times → stop and report what you tried.
 
 ## 5. PR
 
-github-pr skill. Title = issue title; body = commit summary + §4 results + every unverified "Done when" item + for each new endpoint, table, module or dependency, the existing one considered and why it was not reused ("참고").
-
-- `Closes #N` when all of the issue's work is done and no review item is open; otherwise `Refs #N`.
-- Behavior depends on production data you cannot see → `Refs #N`; add to "Needs user review" the read-only query and what each result changes; add the `needs-review` label; quote the query in the report.
-- Draft when verification was partial.
+Use github-pr; link the issue (`Closes` or `Refs`, its §3). Add §4 evidence, every unverified "Done when" item and the reuse notes ("참고").
 
 ## 6. Update the issue, then stop
 
-One body edit (`gh issue edit <N> --body-file`):
+- **Body** (one `gh issue edit <N> --body-file`): tick finished "Work", and "Done when" only with §4.4 evidence. "Decision log": a dated row per decision **the user** made; your own choices go in the PR. Tick a review item only when the user answered it.
+- **Comment**: PR link, what is not done, unverified items with the reason, new user checks.
 
-- **Work**: tick what is done. **Done when**: tick only items with §4.4 evidence.
-- **Decision log**: a dated row per decision **the user** made during this work. Your own choices go in the PR body. Tick a review item only when the user answered it.
-
-Comment: the PR link, what is not done, unverified items with the reason, new user checks.
-
-**Stop** — no merge, no cleanup (review fixes reuse the branch and stack). Report: PR link, not verified, new issues, cautions (deploy order), issues waiting on this one, what is left running. Review belongs to the pr-reviewer skill in a different session.
+**Stop** — no merge, no cleanup (review fixes reuse the branch and stack). Report: PR link, not verified, open review items, new issues, deploy cautions, issues waiting on this one, still running.
 
 ## 7. On a merge instruction
 
-From the user directly or relayed by the hub agent:
-
-1. **Merge** with github-pr (merge order, verify before merge). Failing checks or a conflict → fix on the branch, or report and stop.
-2. **Clean up** with the cleanup skill: this work's temp stack and containers, worktree, temp files, background jobs, the merged branch (local; remote if not auto-deleted).
-3. **Issue**:
-   - `Closes` → confirm it closed (`gh issue view <N> --json state`), else close it with a comment naming the PR.
-   - `Refs` → update the body and comment with what is left and where it continues.
-   - Parent epic (`--json parent`) → tick this sub-issue in the epic's list and check `gh issue view <epic> --json subIssuesSummary`; all completed and the epic's other "Done when" checked → close the epic with a comment (github-issue §7). GitHub never closes it for you.
-4. **Report**: merged PR, what was cleaned and what is left for a person, issue and epic state, issues that can start now.
-
-## 8. Several issues
-
-Plan before implementing. Read each issue's "Order" and "Target".
-
-- **Serial** (after the earlier one merges): a stated prerequisite; it assumes the earlier result (baseline, test environment, removed code); the same part of the same file, generated files, migration number or versioned doc.
-- **Parallel** otherwise, each in its own session and worktree; different parts of one file → parallel with a fixed merge order.
-
-Report the plan as `order | issue | prerequisite | parallel group | overlapping files | merge order`, correct wrong "Order" fields with github-issue, and start only the parallel group.
+1. **Merge** per github-pr §4. Failing checks or a conflict you cannot fix on the branch → report and stop.
+2. **Clean up** with the cleanup skill: this work's stack, worktree, temp files, background jobs, merged branch (local and remote).
+3. **Issue**: `Closes` → confirm it closed, else close it with a comment naming the PR. `Refs` → body and comment: what is left and where it continues. Parent epic → `references/several-issues.md`.
+4. **Report**: merged PR, cleaned, left for a person, issue and epic state, issues that can start now.
