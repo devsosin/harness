@@ -17,7 +17,7 @@ harness/
         │   └── assets/pr-template.md
         ├── implement/                       # /harness:implement — 이슈 → 테스트 → 구현 → 검증 → PR
         │   ├── SKILL.md
-        │   └── references/feature.md, refactor.md, environment.md
+        │   └── references/feature.md, refactor.md, environment.md, several-issues.md(여러 이슈·에픽), production-data.md(운영 데이터 확인)
         ├── pr-reviewer/                     # /harness:pr-reviewer — PR 적대적 리뷰(초안)
         │   └── SKILL.md
         ├── code-order/                      # /harness:code-order — 파일 안 코드 순서 확인·정렬
