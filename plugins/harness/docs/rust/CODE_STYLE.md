@@ -113,7 +113,7 @@ Test code `[order]` `[lint: items_after_test_module]`:
 - Keep tests that need live services, credentials or real state changes apart from routine tests (e.g. `#[ignore]`). Report only checks that were actually run.
 - Split a long function into named steps `[lint: too_many_lines]` (threshold in [templates/clippy.toml](templates/clippy.toml)).
 - Before renaming, moving or deleting a public item, find all its references — including what the compiler cannot see (macro input, SQL files, docs, other repos).
-- Checks ([templates/verify.sh](templates/verify.sh), the same steps as the manual [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, with a DB the DB tests and `cargo sqlx prepare --check`, and the `code-order` script (`node <harness>/skills/code-order/scripts/rust.mjs src` plus existing `tests`, `examples`, `benches`). Local verify is the merge condition for every PR — GitHub runs none of them on PRs.
+- Checks ([templates/verify.sh](templates/verify.sh), the same steps as the manual [templates/rust-ci.yml](templates/rust-ci.yml)): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` (supported feature combinations), `cargo test --workspace`, with a DB the DB tests and `cargo sqlx prepare --check`, and the `code-order` script (`node <harness>/skills/code-order/scripts/rust.mjs src` plus existing `tests`, `examples`, `benches`). Local verify is the merge condition for every PR — GitHub runs none of them on PRs. It runs once on the code that is pushed; while working, `cargo check -p <crate>` and `cargo test -p <crate> <name>`.
 
 ## 9. Macros
 

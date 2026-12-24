@@ -15,7 +15,23 @@
 - One render helper (`renderWithProviders`) with QueryClient (retries off), router, and stores fresh per test.
 - Cover for each page: success, empty, error, validation errors shown on fields, forbidden.
 - Do not weaken an assertion to make a test pass; fix the code or the spec.
-- Run `pnpm typecheck && pnpm lint && pnpm test` for every change; `pnpm e2e` when a critical flow changed.
+
+## What to run when
+
+Tests and browsers are the slow part, and several tasks may share the machine. Run narrow while working, everything once.
+
+| When | Command |
+|---|---|
+| While working | `pnpm vitest related --run <changed files>`, `pnpm typecheck` |
+| Working on a critical flow | `pnpm e2e tests/e2e/<flow>.spec.ts --project=desktop` |
+| Once, on the commit to push | `pnpm typecheck && pnpm lint && pnpm test`; a critical flow, routing, auth, the API client or the mock bootstrap changed, or it is a release PR → full `pnpm e2e` |
+| Dependencies, build config, env or routing changed | also `pnpm build` |
+| After a failure | only what failed: `pnpm vitest --run --changed`, `pnpm e2e --last-failed`; then the full command once |
+
+- Monorepo: `pnpm --filter "...[origin/<default branch>]" test` runs the changed packages and those that depend on them.
+- `pnpm install --frozen-lockfile --prefer-offline` once per checkout, and again only when `pnpm-lock.yaml` changed. Keep `node_modules` and the pnpm store; the browser is installed once per machine, not per task.
+- Limit the workers (`test.maxWorkers: 4` in the Vitest config, `workers` below): the default takes most cores, so two runs at once slow each other into timeouts. Lower them with `--maxWorkers=2` / `--workers=1` before raising a timeout.
+- A state that a component test can show does not get an E2E spec.
 
 ## Playwright (E2E)
 
@@ -37,20 +53,22 @@ pnpm exec playwright install chromium        # per machine; CI: --with-deps
 ```ts
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173; // not the dev port, so a running `pnpm dev` (mode 2) is never reused by mistake
 const CI = !!process.env.CI;
+// One port per checkout: worktrees tested at the same time must not reach each other's server.
+const PORT = Number(process.env.E2E_PORT) || 20000 + [...process.cwd()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 10000, 0);
 
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 2 : 0,
+  workers: CI ? undefined : 2, // each worker is a browser
   reporter: CI ? [['html', { open: 'never' }], ['github']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
-    trace: 'retain-on-failure',
+    trace: CI ? 'retain-on-failure' : 'off', // recording slows every test down
     screenshot: 'only-on-failure',
   },
   projects: [
@@ -60,7 +78,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm dev:mock --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !CI,
+    reuseExistingServer: false, // it could belong to older code
   },
 });
 ```
@@ -73,7 +91,7 @@ Next.js: same file; `pnpm dev:mock` must accept `--port` (`next dev -p`), so use
 - The mock bootstrap must `await worker.start()` before rendering (vite-spa.md); otherwise the first requests escape MSW and the test flakes. Then the first content assertion already waits for MSW — no extra hook.
 - Scenarios through the URL switch from api-and-mocks.md: `page.goto('/orders?scenario=empty')`. Do not use `page.route` for API responses — it bypasses the MSW handlers the app and Vitest share, and the two drift.
 - Critical flows only (login + refresh, the main job of each area); state variations belong in Vitest. Both projects run every spec; skip one with `test.skip(testInfo.project.name === 'mobile', '<why>')` only when the flow does not exist there.
-- A failing run leaves `test-results/<test>/trace.zip`: `pnpm exec playwright show-trace <path>`.
+- Debug a failure with `pnpm e2e --last-failed --trace on`; it leaves `test-results/<test>/trace.zip`: `pnpm exec playwright show-trace <path>`.
 
 ### CI (GitHub Actions)
 

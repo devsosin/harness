@@ -6,6 +6,8 @@
 # Runs the checks of rust-ci.yml in the same order, plus `cargo sqlx prepare --check`:
 #   fmt → clippy → test → schema → DB tests → sqlx prepare --check → item order
 # Stops at the first failure and names the step. On success prints a summary for the PR body ("## 검증").
+# Code that already passed is not checked again: a pass of committed code is kept in the git folder (all worktrees of
+# the repo share it) with its summary and test names, and the next run on the same code prints that summary.
 # Keep the settings below and the schema() step in step with .github/workflows/rust.yml.
 #
 # DB (repos with migrations/): a fresh PostgreSQL 16 container per run, removed on exit, never a shared DB.
@@ -17,6 +19,7 @@
 #   HARNESS_DIR   harness checkout (or its plugins/harness) to take the code-order script from
 #   HARNESS_REF   harness ref to download the script from when no local copy is found (default main)
 #   VERIFY_DB     auto (default: on when migrations/ exists) | 1 | 0
+#   VERIFY_FORCE  1 = run everything even when this code already passed (flaky test, changed machine)
 set -euo pipefail
 
 # ---------- Repo settings ----------
@@ -24,6 +27,8 @@ WORKSPACE=(--workspace)          # also fine for a single crate
 MIGRATIONS=migrations
 PG_IMAGE=postgres:16
 SQLX_CLI_VERSION=0.9.0
+NOT_CHECKED=(log docs)           # folders no check reads: a change there keeps an earlier pass valid. Remove one that
+                                 # code or tests read (include_str!, fixtures)
 ORDER_PATHS=()                   # empty: src plus the existing tests, examples, benches (CI "Item order" step)
 
 # Schema the DB tests need — same as the "Schema" step in rust.yml (baseline + migrations in file order).
@@ -64,6 +69,27 @@ test_counts() {
   awk '/^test result:/ {
          for (i = 1; i <= NF; i++) { if ($(i+1) ~ /^passed/) p += $i; if ($(i+1) ~ /^ignored/) g += $i }
        } END { printf "%d passed, %d ignored", p, g }' "$TMP/last.log"
+}
+
+# Pathspecs for everything the checks read.
+checked_paths() {
+  local p
+  printf '%s\n' .
+  for p in ${NOT_CHECKED[@]+"${NOT_CHECKED[@]}"}; do printf ':(exclude)%s\n' "$p"; done
+}
+
+# Hash of the code and of what else decides the result. Empty (= never reused, never kept) for uncommitted changes and
+# for path dependencies outside this folder, whose content git does not know here.
+code_key() {
+  local paths=() p
+  while IFS= read -r p; do paths+=("$p"); done < <(checked_paths)
+  [ -z "$(git status --porcelain -- "${paths[@]}")" ] || return 0
+  cargo metadata --format-version 1 2>/dev/null | node -e '
+    const { packages } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const path = require("path"), root = require("fs").realpathSync(".");
+    const outside = (p) => { const r = path.relative(root, p.manifest_path); return r.startsWith("..") || path.isAbsolute(r); };
+    process.exit(packages.some((p) => p.source === null && outside(p)) ? 1 : 0);' 2>/dev/null || return 0
+  { git ls-files -s -- "${paths[@]}"; rustc --version; echo "db=$USE_DB flags=${RUSTFLAGS:-}"; } | git hash-object --stdin
 }
 
 add() { SUMMARY+=("- \`$1\` — $2 (${STEP_SECS}s)"); }
@@ -126,6 +152,18 @@ if [ ${#ORDER_PATHS[@]} -eq 0 ]; then
   for d in src tests examples benches; do [ -d "$d" ] && ORDER_PATHS+=("$d"); done
 fi
 
+PASSES=$(git rev-parse --git-common-dir)/harness-verify
+KEY=$(code_key)
+if [ -n "$KEY" ] && [ -f "$PASSES/$KEY" ] && [ "${VERIFY_FORCE:-0}" != 1 ]; then
+  echo "verify: this code already passed, nothing was run (VERIFY_FORCE=1 runs everything)"
+  echo "test names: $PASSES/$KEY.tests"
+  echo
+  echo "---- PR body (## 검증) ----"
+  cat "$PASSES/$KEY"
+  echo "  - same code at commit \`$(git rev-parse --short HEAD)\`, result reused"
+  exit 0
+fi
+
 if [ "$USE_DB" = 1 ]; then
   # Start early so PostgreSQL boots while fmt and clippy run. Builds read .sqlx/, as in CI.
   start_db || { echo "verify: FAILED at step \"Start DB\" (docker run $PG_IMAGE)" >&2; exit 1; }
@@ -148,6 +186,7 @@ fi
 
 step "Test" cargo test "${WORKSPACE[@]}"
 add "cargo test ${WORKSPACE[*]}" "$(test_counts)"
+grep '^test .* \.\.\. ' "$TMP/last.log" > "$TMP/tests" || true
 
 if [ "$USE_DB" = 1 ]; then
   step "Schema" schema
@@ -155,6 +194,7 @@ if [ "$USE_DB" = 1 ]; then
 
   step "DB tests" cargo test "${WORKSPACE[@]}" -- --ignored --test-threads=1
   add "cargo test ${WORKSPACE[*]} -- --ignored --test-threads=1" "$(test_counts)"
+  grep '^test .* \.\.\. ' "$TMP/last.log" >> "$TMP/tests" || true
 
   if [ "$USE_SQLX" = 1 ]; then
     if ! cargo sqlx --version >/dev/null 2>&1; then
@@ -177,11 +217,23 @@ add "code-order rust.mjs ${ORDER_PATHS[*]} ($ORDER_SRC)" ok
 
 tree=$(git rev-parse 'HEAD^{tree}')
 dirty=""
-[ -n "$(git status --porcelain)" ] && dirty=" + uncommitted changes (commit and re-run before the PR)"
+[ -z "$KEY" ] && [ -n "$(git status --porcelain)" ] && dirty=" + uncommitted changes (commit and re-run before the PR)"
 
 echo
 echo "verify: all checks passed"
 echo
 echo "---- PR body (## 검증) ----"
-echo "- \`scripts/verify.sh\` — passed on tree \`${tree:0:12}\` (commit \`$(git rev-parse --short HEAD)\`$dirty), $(rustc --version | cut -d' ' -f1-2)"
-printf '  %s\n' "${SUMMARY[@]}"
+{
+  echo "- \`scripts/verify.sh\` — passed on tree \`${tree:0:12}\` (commit \`$(git rev-parse --short HEAD)\`$dirty), $(rustc --version | cut -d' ' -f1-2)"
+  printf '  %s\n' "${SUMMARY[@]}"
+} | tee "$TMP/summary"
+
+# Keep the pass, unless a check changed the code or someone edited it meanwhile.
+if [ -n "$KEY" ] && [ "$(code_key)" = "$KEY" ]; then
+  mkdir -p "$PASSES"
+  find "$PASSES" -type f -mtime +14 -delete 2>/dev/null || true
+  sort "$TMP/tests" > "$PASSES/$KEY.tests"
+  mv "$TMP/summary" "$PASSES/$KEY"
+  echo
+  echo "test names: $PASSES/$KEY.tests"
+fi

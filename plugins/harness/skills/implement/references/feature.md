@@ -15,7 +15,7 @@ Work that changes behavior. Tests demand the behavior first; the implementation 
 
 ## Confirm failure (red)
 
-Before implementing, run the new tests and check they fail **for the expected reason** (compile error, 404, value mismatch …). A test that passes from the start proves nothing, so rewrite it — and if the behavior was already implemented, tell the user.
+Before implementing, run the new tests (only those) and check they fail **for the expected reason** (compile error, 404, value mismatch …). A test that passes from the start proves nothing, so rewrite it — and if the behavior was already implemented, tell the user.
 
 ## Implement (green)
 

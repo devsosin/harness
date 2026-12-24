@@ -99,7 +99,7 @@ Workspace context: `<folder>/` in the `<workspace>` workspace (root CLAUDE.md). 
 | `pnpm install` | install |
 | `pnpm dev:mock` | dev server with MSW |
 | `pnpm dev` | dev server, `/api` → `API_PROXY_TARGET` in `.env.local` (default `<http://localhost:8080>`) |
-| `pnpm typecheck` / `pnpm lint` / `pnpm test` | checks (run all three for every change) |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test` | checks (all three once before a push; while working `pnpm vitest related --run <files>`) |
 | `pnpm e2e` | Playwright |
 | `pnpm build` | production build |
 
