@@ -37,7 +37,7 @@ labels:
     color: bfbfbf
     description: 사용자 결정으로 보류
 
-# Verify commands for "Done when" (optional). implement and github-pr run all of them before a PR.
+# Verify commands for "Done when" (optional). Run once before a PR (github-pr §1).
 # Rust: lints come from [lints] in Cargo.toml + clippy.toml (harness docs/rust/templates). Workspace: add --workspace to clippy and test.
 # Rust service with scripts/verify.sh (harness docs/rust/templates/verify.sh): `verify: [scripts/verify.sh]` alone —
 # it runs these three plus the DB tests, `cargo sqlx prepare --check` and item order, and prints the PR body summary.
@@ -47,7 +47,7 @@ verify:
   - cargo test
 
 # In-file item order check (code-order skill). Language → paths to check.
-# implement, github-pr and pr-reviewer run it with host Node alongside verify (the installed plugin's script).
+# Run with host Node before verify (the installed plugin's script).
 # Rust: always set it, with the same paths as the CI "Item order" step (src + existing tests/examples/benches).
 # Without it, Rust repos still default to those paths.
 code_order:

@@ -62,7 +62,7 @@ The templates' own gates do not use the runs list: cd.yml checks the images exis
 
 Rust image (`rust.Dockerfile`): cargo-chef (pinned) builds the dependencies in their own `cook` layer, so a code-only release reuses it from the gha cache (`mode=max`) instead of rebuilding every dependency. Keep `ARG REVISION` right before the RUN that uses it (below `cook` and `COPY . .`): every RUN after an ARG depends on its value, and REVISION changes on every release. Private git dependencies: the Dockerfile's variant puts `--mount=type=secret,id=netrc` on the planner, cook and build RUNs with `CARGO_NET_GIT_FETCH_WITH_CLI=true`; the token is never a build-arg.
 
-The image build only proves the release binary compiles. Everything else (fmt, clippy, tests, DB tests, `cargo sqlx prepare --check`, item order) is local verify (`scripts/verify.sh`, harness `docs/rust/templates/verify.sh`), required before every PR.
+The image build only proves the release binary compiles. Everything else is local verify.
 
 Checking a Dockerfile change before the PR:
 - No secret mount: build it, also inside an agent container — `DOCKER_BUILDKIT=0 docker build --build-arg BIN=<bin> .` — and record the result in the PR.

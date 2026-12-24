@@ -15,7 +15,7 @@ Work that changes behavior. Tests demand the behavior first; the implementation 
 
 ## Confirm failure (red)
 
-Before implementing, run the new tests and check they fail **for the expected reason** (compile error, 404, value mismatch …). A test that passes from the start proves nothing, so rewrite it — and if the behavior was already implemented, tell the user.
+Before implementing, run the new tests (only those) and check they fail **for the expected reason** (compile error, 404, value mismatch …). A test that passes from the start proves nothing, so rewrite it — and if the behavior was already implemented, tell the user.
 
 ## Implement (green)
 
@@ -25,5 +25,4 @@ Before implementing, run the new tests and check they fail **for the expected re
 
 ## Verification bar
 
-- Against the baseline: all existing tests pass; new test count = what you added.
-- Better still: pick one new test, temporarily revert the implementation and see it fail (proves the test really checks the implementation).
+- All existing tests pass, and the new ones are in the run.

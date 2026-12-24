@@ -20,7 +20,7 @@ Output language: reports to the user follow the user's language; UI copy follows
 | Working in a Next.js repo | [references/nextjs.md](references/nextjs.md) |
 | API wiring, auth, mocks | [references/api-and-mocks.md](references/api-and-mocks.md) |
 | Run modes (mock / existing server / local compose), `.env.example`, deploy prep | the `harness:local-run` skill (`${CLAUDE_SKILL_DIR}/../local-run/SKILL.md`) |
-| CI (Actions) | harness `docs/frontend/templates/frontend-ci.yml` — same branches as the Rust template |
+| CI (Actions) | harness `docs/frontend/templates/frontend-ci.yml` |
 | Release images, deploy to a server (Actions), serving mode, API on another domain | the `harness:github-cd` skill (`${CLAUDE_SKILL_DIR}/../github-cd/SKILL.md`) |
 | Writing and running tests | [references/testing.md](references/testing.md) |
 | PWA (install, offline, updates, back button) | [references/pwa.md](references/pwa.md) |
@@ -34,7 +34,7 @@ Output language: reports to the user follow the user's language; UI copy follows
 2. **Versions**: use the stable versions at install time; pin `packageManager` (pnpm) and Node LTS. Pin combinations that break compatibility (ESLint plugins vs TypeScript major …) and give the reason in CLAUDE.md.
 3. **Skeleton order**: tooling (TS strict, ESLint flat config, Prettier, Vitest, Playwright) → design tokens → shared components → API client and error mapping → auth flow → MSW → first screen. Skip an earlier step and every screen builds it differently. MSW is run mode 1; set up modes 2 and 3 with the `harness:local-run` skill.
 4. **CLAUDE.md**: write Product, Stack, Structure, API & Mocking, UI, Testing, Commands in the repo's CLAUDE.md (template at the end of presets.md). The workspace root CLAUDE.md is the `workspace-claude-md` skill.
-5. **Checks** go into `verify` in `.claude/github-issue.yml`: `pnpm typecheck`, `pnpm lint`, `pnpm test` (+ `pnpm build` if needed). Playwright setup (config template, `pnpm e2e`, CI) is in [references/testing.md](references/testing.md); add `pnpm e2e` to `verify` once the first critical flow has a spec.
+5. **Checks** go into `verify` in `.claude/github-issue.yml`: `pnpm typecheck`, `pnpm lint`, `pnpm test` (+ `pnpm build` if needed). Playwright setup (config template, `pnpm e2e`, CI) is in [references/testing.md](references/testing.md); keep `pnpm e2e` out of `verify` and write in CLAUDE.md which flows need it (testing.md "What to run when").
 
 ## 2. Implementing a screen or feature
 
@@ -43,7 +43,7 @@ Output language: reports to the user follow the user's language; UI copy follows
 3. **Mocks**: MSW handlers and fixtures — success, empty, validation error, 401/403, 404, 409, 429, 500 scenarios.
 4. **Screen**: assemble from shared components, desktop → tablet → mobile within the same route.
 5. **Tests**: interaction tests (on MSW), key flows in Playwright.
-6. **Checks**: run typecheck, lint and test and report results. Say separately what was tried against the real backend and what only against mocks.
+6. **Checks**: per testing.md "What to run when"; report results. Say separately what was tried against the real backend and what only against mocks.
 
 ## 3. Common rules
 

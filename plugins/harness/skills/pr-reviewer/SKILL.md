@@ -7,7 +7,7 @@ description: (초안) 이슈 기반 PR 을 적대적으로 검토한다 — 연�
 
 The reviewer's job is **to find evidence that this PR is wrong**. The author's description (PR body, commit messages) is only a claim; check it against code and execution results. Conversely, do not raise suspicions you cannot prove — many unsupported findings bury the real problems.
 
-Use it in a **different session** from the one that implemented. A session with the same context repeats the same assumptions. For the same reason, do not reuse the implementing session's stack or worktree — implement cleans those up after opening the PR (cleanup skill), and the reviewer rebuilds its own environment from the repo's `test_env` and runs things itself.
+Use it in a **different session** from the one that implemented. A session with the same context repeats the same assumptions. For the same reason, do not reuse the implementing session's stack or worktree — implement cleans those up after opening the PR (cleanup skill), and the reviewer builds its own from the repo's `test_env` when it has to run something.
 
 Output language: the review body, issue comments and reports follow the repo setting `language` in `.claude/github-issue.yml` (if missing, the user's language). Severity names in the output use that language too (e.g. Korean: 차단·중요·사소·질문).
 
@@ -22,10 +22,9 @@ gh issue view <issue> -R <repo> --json title,body,comments   # the issue linked 
 - Check **merge state** first (`state`, `mergedAt`). If already merged, do a "post-merge review" (§5). Record the reviewed commit (`headRefOid`) and the default branch commit.
 - If no issue is linked, flag that first (one issue = one PR). The issue's **Done when, Work, Decision log and Needs user review** are the review criteria.
 - Read the repo docs (`CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`, `verify` in `.claude/github-issue.yml`) and the language guides `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (language detection as in the implement skill).
-- Check out the PR branch and the default branch as separate worktrees so you can run both — name them with the issue ID and `review`, e.g. `.claude/worktrees/<id-lowercase>-review-pr` and `…-review-base` (so cleanup can recognize them). Check `test_env` for a verification environment first; if there is none, ask the user (checks you could not run go into the summary as "not verified").
+- Check out the PR branch and the default branch as separate worktrees to compare them; run tests on the base only to prove a finding — name them with the issue ID and `review`, e.g. `.claude/worktrees/<id-lowercase>-review-pr` and `…-review-base` (so cleanup can recognize them). Check `test_env` for a verification environment first; if there is none, ask the user (checks you could not run go into the summary as "not verified").
 - Use the shared dev DB if there is one (`test_env.setup`). If an issue-specific stack is needed (`test_env.isolated` etc.), bring up **one stack only** with `-p <id-lowercase>-review` — it does not collide with implement's `-p <id>`. A stack per worktree doubles build caches (Rust `target` runs to tens of GB) and memory. If the dev container mounts the repo root, both worktrees under `.claude/worktrees/` are already visible inside it; build and test one side at a time in the same container with the same `CARGO_TARGET_DIR` (or other build cache) so dependency builds are reused.
 - Check Docker memory before building (implement `references/environment.md` "Docker memory" — lower `-j` if short). Long builds and tests log to a file inside the container (same file, "Long commands").
-- Run the two sides' tests **one after the other**. Tests sharing a DB server (e.g. the shared dev DB) can collide in common setup (role creation, baseline load) and both fail — split DB servers if they must run at once.
 - Order: if the PR assumes a prerequisite issue that has not merged yet, flag it.
 
 ## 2. Angles of attack
@@ -50,7 +49,7 @@ Confirm each candidate in one of these ways. If you cannot, downgrade it to a "n
 
 - Follow the code to the end and show the failure path (file:line).
 - Write and run a failing test yourself (for review only — never commit to the PR branch). Keep it inside the review worktree and record its path (cleanup checks that it is the worktree's only change). Copy any test used as evidence into the review body — it is deleted with the worktree.
-- Run the `verify` commands and compare with the PR body's verification results (including test counts). Also run the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (flag exit 1).
+- Run `verify` once, on the PR head only, and compare with the PR body's verification results (including test counts); after that only the tests a finding needs. Without `scripts/verify.sh` also run the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (flag exit 1).
 - Show remaining references with `grep` output.
 
 ## 4. Writing results

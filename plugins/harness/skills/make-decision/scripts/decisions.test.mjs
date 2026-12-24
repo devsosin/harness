@@ -90,3 +90,23 @@ test('sweep moves folders, writes result.md and rebuilds the README table', () =
   assert.match(again, /README: table unchanged/);
   assert.doesNotMatch(again, /D-003/); // halted, waiting: no noise
 });
+
+test('--next: above every branch, one ID per task across worktrees', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-git-'));
+  const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  const add = (name) => { const d = path.join(root, 'docs/decisions/open/ux', name); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'brief.md'), 'x'); git('add', '-A'); git('commit', '-qm', name); };
+  const ids = (dir, ...a) => execFileSync('node', [SCRIPT, path.join(dir, 'docs/decisions'), '--next', ...a], { encoding: 'utf8' }).trim().split('\n');
+  git('init', '-q', '-b', 'main');
+  add('D-001-a');
+  git('switch', '-qc', 'other'); add('D-007-한글'); git('switch', '-q', 'main');
+  const wt = path.join(root, '.worktrees/w');
+  git('worktree', 'add', '-q', '-b', 'w', wt);
+  assert.deepEqual(ids(root, '2'), ['D-008', 'D-009']);
+  assert.deepEqual(ids(wt), ['D-010']);
+});
+
+test('two folders with one ID are reported', () => {
+  const root = decisions();
+  fs.mkdirSync(path.join(root, 'open/ux/D-001-other'), { recursive: true });
+  assert.throws(() => run(root, '--dry-run'), (e) => e.status === 1 && /duplicate ID D-001: .*D-001-other/.test(e.stderr));
+});

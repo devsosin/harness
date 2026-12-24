@@ -47,6 +47,8 @@ verify:
   - claude plugin validate .
   - claude plugin validate plugins/harness
   - node --test plugins/harness/skills/code-order/scripts/rust.test.mjs
+  - node --test plugins/harness/docs/rust/templates/verify.test.mjs
+  - node --test plugins/harness/skills/workspace-claude-md/scripts/workspace-map.test.mjs
   - node --test plugins/harness/skills/make-decision/scripts/decisions.test.mjs
   - node --test plugins/harness/skills/fetch-docs/scripts/fetch-docs.test.mjs
   - node --test plugins/harness/skills/fetch-article/scripts/fetch-article.test.mjs

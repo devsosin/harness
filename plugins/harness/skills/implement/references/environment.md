@@ -14,9 +14,17 @@
 - Windows Docker Desktop: `memory` in `%USERPROFILE%\.wslconfig` caps the whole VM; when shared, the engine can hang mid-build (`docker ps` stalls or returns 500).
 - Under 4GB free → lower parallelism (`cargo … -j 2`) and say so in the report. Restarting Docker/WSL or editing `.wslconfig` changes the user's machine: report it, do not do it.
 
+## Slow checks
+
+Several tasks often share one machine; full checks that overlap run out of memory or time.
+
+- One heavy command at a time per task: no parallel builds or test runs. Subagents run only narrow checks.
+- Killed (`signal: 9`, exit 137) or timed out is not a test failure: do not repeat it as it was. Lower the parallelism (`-j 2`, `--maxWorkers=2`, `--workers=1`) and say so in the report. Still waiting in the machine's queue is neither: leave it running.
+- Keep `target/` between runs; no `cargo clean`.
+
 ## Long commands
 
-Run background builds and tests inside the container, logging to a file: `docker exec <c> sh -c '<cmd> > /tmp/run.txt 2>&1; echo exit=$? >> /tmp/run.txt'`. Progress is readable any time; stopping the host-side job does not stop it — stop it inside the container.
+Run background builds and tests inside the container, logging to a file: `docker exec <c> sh -c '<cmd> > /tmp/run.txt 2>&1; echo exit=$? >> /tmp/run.txt'`. Wait with one call (the background job's own completion notice, or one blocking wait with a long timeout), never a loop of `sleep` or `tail`. Stopping the host-side job does not stop it — stop it inside the container.
 
 ## Generated files
 

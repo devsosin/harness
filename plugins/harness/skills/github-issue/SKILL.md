@@ -51,7 +51,7 @@ Always this skill's templates — [assets/issue-template.md](assets/issue-templa
 | Target | changed or affected files and folders (backticks) you actually opened, the functions/types and what changes. Another repo only if it changes too. Related `#N` on the last line |
 | Order | `Prerequisite: #N` + reason (same part of a file, assumes its result, same migration number or versioned doc) and `Parallel OK: #M`, else "None". implement will not start while a prerequisite is open |
 | Current state | current behavior with evidence (file:line, real responses), personal data and tokens removed |
-| Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in, run `verify` for a baseline; anything different → update the issue before changing code |
+| Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in; anything different → update the issue before changing code |
 | Done when | checklist of verify commands (the config's `verify`) and behaviors to check |
 | Decision log | `\| date \| decision \|` — only what the user decided, dated |
 

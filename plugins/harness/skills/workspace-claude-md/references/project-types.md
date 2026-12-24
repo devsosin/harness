@@ -37,6 +37,6 @@ Signs: production DB copy in a local container, migration SQL folders, `migrate.
 
 Signs: one or more existing repos, no new stack, issues labeled refactor.
 
-- **Behavior is preserved**: record the baseline (test count, passing checks) before starting; the PR shows the same or more tests passing.
+- **Behavior is preserved**: same tests, same count before and after (implement `refactor.md`).
 - **Scope**: one concern per issue; no drive-by changes in other folders.
 - Point to the language guides (`harness` `docs/<lang>/CODE_STYLE.md`, `CLEAN_ARCHITECTURE.md`) instead of restating rules.
