@@ -21,7 +21,7 @@ docs/decisions/
 ```
 
 - `<label>` is a domain: `payment`, `auth`, `privacy`, `ux`, `infra`, `content`, … Pick from existing labels before adding one.
-- `<ID>` is `D-<NNN>`, never renumbered. A reversed decision gets a new ID that says which one it replaces.
+- `<ID>` is `D-<NNN>`, from the script (§4 `--next`), never picked by hand: parallel tasks would take the same one. Never renumbered once on the default branch. A reversed decision gets a new ID that says which one it replaces.
 - Start a new workspace from [assets/readme.md](assets/readme.md). The table lives between `<!-- decisions:start -->` and `<!-- decisions:end -->`; the script replaces only that block.
 
 ## 2. Files
@@ -53,9 +53,12 @@ docs/decisions/
 ## 4. Sweep script
 
 ```bash
+node "${CLAUDE_SKILL_DIR}/scripts/decisions.mjs" docs/decisions --next 2     # after git fetch: reserves and prints 2 new IDs
 node "${CLAUDE_SKILL_DIR}/scripts/decisions.mjs" docs/decisions --dry-run   # plan only
 node "${CLAUDE_SKILL_DIR}/scripts/decisions.mjs" docs/decisions             # apply
 ```
+
+The script is in this skill's folder, not in the repo: use the absolute path above, also in prompts to subagents. Two folders with one ID → it names them and exits 1.
 
 Node 18+, no dependencies. `--date YYYY-MM-DD` overrides today.
 

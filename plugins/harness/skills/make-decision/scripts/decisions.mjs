@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Sweep docs/decisions/: settle open decisions from d-main/d-sub, apply user decisions, rebuild the README table.
 // Usage: node decisions.mjs <decisions-dir> [--dry-run] [--date YYYY-MM-DD]
+//        node decisions.mjs <decisions-dir> --next [count]   prints new IDs that no parallel task gets
 // Node 18+, no dependencies.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,13 +79,51 @@ export function table(root) {
   return ['| ID | 제목 | 라벨 | 상태 | 결과 | 막힌 카드 | 경로 |', '|---|---|---|---|---|---|---|', ...rows].join('\n');
 }
 
+// IDs above every number in the folder and on any branch git knows (fetch first), reserved in the git folder that all
+// worktrees of the repo share: mkdir succeeds for one task only.
+export function nextIds(root, count = 1) {
+  const git = (...a) => {
+    try { return execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 }).trim(); } catch { return ''; }
+  };
+  const nums = list(root).map((d) => d.name);
+  const common = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+  const reserved = common && path.join(common, 'harness-decisions');
+  if (common) {
+    const prefix = git('rev-parse', '--show-prefix').replace(/\/$/, '');
+    for (const ref of new Set(git('for-each-ref', '--format=%(objectname)', 'refs/heads', 'refs/remotes').split('\n').filter(Boolean)))
+      for (const p of git('ls-tree', '-r', '--name-only', '--full-tree', ref, '--', prefix || '.').split('\n')) nums.push(p.slice(prefix && prefix.length + 1).split('/')[2] ?? '');
+    fs.mkdirSync(reserved, { recursive: true });
+    nums.push(...fs.readdirSync(reserved));
+  }
+  let n = Math.max(0, ...nums.map((s) => Number(s.match(/^D-(\d+)/)?.[1] ?? 0)));
+  const ids = [];
+  while (ids.length < count) {
+    const id = `D-${String(++n).padStart(3, '0')}`;
+    if (reserved) try { fs.mkdirSync(path.join(reserved, id)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    ids.push(id);
+  }
+  return ids;
+}
+
+export function duplicates(root) {
+  const by = {};
+  for (const d of list(root)) (by[d.name.match(/^[A-Za-z]+-\d+/)?.[0] ?? d.name] ??= []).push(path.posix.join(d.state, d.label, d.name));
+  return Object.entries(by).filter(([, dirs]) => dirs.length > 1);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const di = args.indexOf('--date');
   const date = di >= 0 ? args[di + 1] : new Date().toISOString().slice(0, 10);
-  const root = args.find((a, k) => !a.startsWith('--') && (di < 0 || k !== di + 1));
+  const ni = args.indexOf('--next');
+  const root = args.find((a, k) => !a.startsWith('--') && (di < 0 || k !== di + 1) && (ni < 0 || k !== ni + 1 || !/^\d+$/.test(a)));
   const dry = args.includes('--dry-run');
-  if (!root || !fs.existsSync(root)) { console.error('usage: node decisions.mjs <decisions-dir> [--dry-run] [--date YYYY-MM-DD]'); process.exit(2); }
+  if (!root || !fs.existsSync(root)) { console.error('usage: node decisions.mjs <decisions-dir> [--dry-run] [--date YYYY-MM-DD] | --next [count]'); process.exit(2); }
+  if (ni >= 0) { console.log(nextIds(root, Number(args[ni + 1]?.match(/^\d+$/)?.[0] ?? 1)).join('\n')); return; }
+  for (const [id, dirs] of duplicates(root)) {
+    console.error(`duplicate ID ${id}: ${dirs.join(', ')} — give the one not yet on the default branch a new ID (--next)`);
+    process.exitCode = 1;
+  }
 
   for (const a of plan(root, date)) {
     const from = path.posix.join(a.state, a.label, a.name);
