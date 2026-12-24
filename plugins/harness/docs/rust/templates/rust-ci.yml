@@ -57,6 +57,21 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Harness scripts. Pin `ref` to a harness tag or commit for reproducible runs.
+      - name: Fetch harness scripts
+        uses: actions/checkout@v4
+        with:
+          repository: devsosin/harness
+          ref: main
+          path: .harness
+          sparse-checkout: |
+            plugins/harness/skills/code-order/scripts
+
+      # Item order (§7), before the slow steps.
+      # Add the existing directories among tests, examples, benches.
+      - name: Item order
+        run: node .harness/plugins/harness/skills/code-order/scripts/rust.mjs src
+
       # No separate `cargo build`: clippy --all-targets and test compile everything.
       # List each supported feature combination if the crate has features.
       - name: Clippy
@@ -72,19 +87,3 @@ jobs:
       #   run: for f in migrations/*.sql; do psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -1 -f "$f"; done
       # - name: DB tests
       #   run: cargo test --workspace -- --ignored --test-threads=1
-
-      # Harness scripts. Pin `ref` to a harness tag or commit for reproducible runs.
-      - name: Fetch harness scripts
-        uses: actions/checkout@v4
-        with:
-          repository: devsosin/harness
-          ref: main
-          path: .harness
-          sparse-checkout: |
-            plugins/harness/skills/code-order/scripts
-
-      # Item order (§7).
-
-      # Add the existing directories among tests, examples, benches.
-      - name: Item order
-        run: node .harness/plugins/harness/skills/code-order/scripts/rust.mjs src

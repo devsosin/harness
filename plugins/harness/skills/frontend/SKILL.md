@@ -20,7 +20,7 @@ Output language: reports to the user follow the user's language; UI copy follows
 | Working in a Next.js repo | [references/nextjs.md](references/nextjs.md) |
 | API wiring, auth, mocks | [references/api-and-mocks.md](references/api-and-mocks.md) |
 | Run modes (mock / existing server / local compose), `.env.example`, deploy prep | the `harness:local-run` skill (`${CLAUDE_SKILL_DIR}/../local-run/SKILL.md`) |
-| CI (Actions) | harness `docs/frontend/templates/frontend-ci.yml` — same branches as the Rust template |
+| CI (Actions) | harness `docs/frontend/templates/frontend-ci.yml` |
 | Release images, deploy to a server (Actions), serving mode, API on another domain | the `harness:github-cd` skill (`${CLAUDE_SKILL_DIR}/../github-cd/SKILL.md`) |
 | Writing and running tests | [references/testing.md](references/testing.md) |
 | PWA (install, offline, updates, back button) | [references/pwa.md](references/pwa.md) |
@@ -43,7 +43,7 @@ Output language: reports to the user follow the user's language; UI copy follows
 3. **Mocks**: MSW handlers and fixtures — success, empty, validation error, 401/403, 404, 409, 429, 500 scenarios.
 4. **Screen**: assemble from shared components, desktop → tablet → mobile within the same route.
 5. **Tests**: interaction tests (on MSW), key flows in Playwright.
-6. **Checks**: narrow tests while working, then typecheck, lint and test once (testing.md "What to run when"), and report results. Say separately what was tried against the real backend and what only against mocks.
+6. **Checks**: per testing.md "What to run when"; report results. Say separately what was tried against the real backend and what only against mocks.
 
 ## 3. Common rules
 

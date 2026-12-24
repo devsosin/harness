@@ -4,7 +4,7 @@
 # Copy to scripts/verify.sh (chmod +x, LF line endings) and run it from the repo root: scripts/verify.sh
 #
 # Runs the checks of rust-ci.yml in the same order, plus `cargo sqlx prepare --check`:
-#   fmt → clippy → test → schema → DB tests → sqlx prepare --check → item order
+#   fmt → item order → clippy → test → schema → DB tests → sqlx prepare --check
 # Stops at the first failure and names the step. On success prints a summary for the PR body ("## 검증").
 # Code that already passed is not checked again: a pass of committed code is kept in the git folder (all worktrees of
 # the repo share it) with its summary and test names, and the next run on the same code prints that summary.
@@ -19,7 +19,7 @@
 #   HARNESS_DIR   harness checkout (or its plugins/harness) to take the code-order script from
 #   HARNESS_REF   harness ref to download the script from when no local copy is found (default main)
 #   VERIFY_DB     auto (default: on when migrations/ exists) | 1 | 0
-#   VERIFY_FORCE  1 = run everything even when this code already passed (flaky test, changed machine)
+#   VERIFY_FORCE  1 = run everything even when this code already passed (changed machine)
 set -euo pipefail
 
 # ---------- Repo settings ----------
@@ -68,7 +68,7 @@ step() {
 test_counts() {
   awk '/^test result:/ {
          for (i = 1; i <= NF; i++) { if ($(i+1) ~ /^passed/) p += $i; if ($(i+1) ~ /^ignored/) g += $i }
-       } END { printf "%d passed, %d ignored", p, g }' "$TMP/last.log"
+       } END { printf (p ? "%d passed, %d ignored" : "NOT CHECKED: %d tests ran, %d ignored"), p, g }' "$TMP/last.log"
 }
 
 # Pathspecs for everything the checks read.
@@ -173,6 +173,16 @@ fi
 step "Format" cargo fmt --all --check
 add "cargo fmt --all --check" ok
 
+# Before the slow steps: a reorder changes code, so finding it last would repeat them.
+ORDER_SCRIPT=$(find_order_script) || { echo "verify: FAILED at step \"Item order\" (code-order script not found)" >&2; exit 1; }
+case $ORDER_SCRIPT in
+  "$TMP"/*) ORDER_SRC="devsosin/harness@${HARNESS_REF:-main}" ;;
+  "${HARNESS_DIR:-//none}"/*) ORDER_SRC="HARNESS_DIR" ;;
+  *) ORDER_SRC="local plugin" ;;
+esac
+step "Item order" node "$ORDER_SCRIPT" "${ORDER_PATHS[@]}"
+add "code-order rust.mjs ${ORDER_PATHS[*]} ($ORDER_SRC)" ok
+
 step "Clippy" cargo clippy "${WORKSPACE[@]}" --all-targets -- -D warnings
 add "cargo clippy ${WORKSPACE[*]} --all-targets -- -D warnings" ok
 
@@ -205,15 +215,6 @@ if [ "$USE_DB" = 1 ]; then
     add "cargo sqlx prepare ${WORKSPACE[*]} --check -- --all-targets" ok
   fi
 fi
-
-ORDER_SCRIPT=$(find_order_script) || { echo "verify: FAILED at step \"Item order\" (code-order script not found)" >&2; exit 1; }
-case $ORDER_SCRIPT in
-  "$TMP"/*) ORDER_SRC="devsosin/harness@${HARNESS_REF:-main}" ;;
-  "${HARNESS_DIR:-//none}"/*) ORDER_SRC="HARNESS_DIR" ;;
-  *) ORDER_SRC="local plugin" ;;
-esac
-step "Item order" node "$ORDER_SCRIPT" "${ORDER_PATHS[@]}"
-add "code-order rust.mjs ${ORDER_PATHS[*]} ($ORDER_SRC)" ok
 
 tree=$(git rev-parse 'HEAD^{tree}')
 dirty=""

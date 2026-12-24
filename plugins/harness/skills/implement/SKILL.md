@@ -19,9 +19,9 @@ Output language: `language` in `.claude/github-issue.yml`, else the user's. Sect
 2. **Prerequisites** ("Order"): `gh issue view <M> --json state,closedByPullRequestsReferences`. Not closed with a merged PR → stop and report what remains. Build on its branch only when told to; say so in the PR.
 3. **Repo**: `.claude/github-issue.yml`, `CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`. Repo docs beat this skill and the guides.
 4. **Guides**, by the files that change: `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`.rs`/`Cargo.toml` → `rust`); React, `.ts`/`.tsx` → `${CLAUDE_SKILL_DIR}/../frontend/SKILL.md` and the references its §0 names. No guide → repo conventions, noted in the PR. Missing lint config → only suggest it.
-5. **Test environment**: run `test_env.check`; without one, the baseline (7) shows what is missing. Something missing → temp stack from `test_env.setup` or the README (`references/environment.md`). Impossible → partial verification: skipped checks "Not verified", draft PR.
+5. **Test environment**: run `test_env.check`; without one, the first test run shows what is missing. Something missing → temp stack from `test_env.setup` or the README (`references/environment.md`). Impossible → partial verification: skipped checks "Not verified", draft PR.
 6. **Branch**: dirty working tree → report and stop. Else branch from the latest `origin/<default>`, named per github-pr §1. Never commit to the default branch.
-7. **Baseline**: run `verify` once on the clean branch start, record test names and pass/fail counts. A pass recorded for the same code counts (`scripts/verify.sh` reuses it by itself). Docs-only work needs none.
+7. **Baseline**, only for a refactor or legacy removal: `verify` once on the clean branch start; keep test names and counts.
 
 ## 2. Classify and write tests
 
@@ -30,7 +30,7 @@ By content, not labels. Mixed → split commits by kind, suggest splitting the i
 - **New feature / bug fix** → `references/feature.md`: tests for the new behavior first, **see them fail**, then implement.
 - **Refactor / legacy removal** → `references/refactor.md`: remaining behavior **unchanged**, removed proven gone.
 
-Turn "Done when" and "Work" into a test list; each test proves an item. What no test can prove → "Not verified"; depends on production data you cannot see → read `references/production-data.md`. Follow the repo's existing tests; those needing external services stay out of the default run (Rust `#[ignore]`). Never claim a run you did not do.
+Turn "Done when" and "Work" into a test list; each test proves an item. What no test can prove → "Not verified"; depends on production data you cannot see → read `references/production-data.md`. Follow the repo's existing tests; those needing external services stay out of the default run (Rust `#[ignore]`). Never claim a run you did not do; a command that matched no test, file or package is "not checked", even with exit 0.
 
 ## 3. Implement
 
@@ -38,17 +38,17 @@ Turn "Done when" and "Work" into a test list; each test proves an item. What no 
 - **Reuse before creating.** Before a new endpoint, table, module, DTO, dependency, constant, helper or client, search for one to extend (CLEAN_ARCHITECTURE §8 names) and add to the owner's file. New endpoint, table, module or dependency → note the candidate and why it did not fit.
 - **New module, domain or feature** → copy the file split and constant placement of the closest existing one; name it in the PR.
 - Contract changes (API, DB) additive first.
-- **While working, run only what the change touches** (one crate, one test file; `references/environment.md` "Slow checks"). The full `verify` runs once, in §4.
+- **While working, run only what the change touches** (one crate, one test file; commands in the guides of §1.4, limits in `references/environment.md` "Slow checks").
 - Never hand-edit generated files; for those, migrations and versioned docs read `references/environment.md`.
 
 ## 4. Verify
 
-1. `git fetch`; default branch moved → merge it before `verify`. Re-measure the baseline only when the counts in 3 cannot be explained without it (PR "Baseline").
-2. Read the full diff, commit, then run the checks once, per github-pr §1; that run is also the one for the PR. Also check new modules against the one they copy (structure, constants only in `constants.rs`, no duplicates, file size) and the reuse notes (§3).
-3. Against the baseline: zero new failures; count changes match the intent (bars in the §2 references).
+1. `git fetch`; default branch moved → merge it before `verify`.
+2. Diff, commit, checks: github-pr §1. Also check new modules against the one they copy (structure, constants only in `constants.rs`, no duplicates, file size) and the reuse notes (§3).
+3. Refactor or removal: names and counts against the baseline (`references/refactor.md`). Other work: a failure you cannot explain → run that one test on the branch start; if it fails there too, say so in the PR.
 4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
 
-The same failure three times → stop and report what you tried.
+A failed test → run it once more, alone. Fails again → find the cause before any other run. Passes → flaky: name it in the PR, open an issue, run `verify` again. Still failing after three fixes → stop and report what you tried.
 
 ## 5. PR
 

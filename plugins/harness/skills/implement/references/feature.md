@@ -25,5 +25,4 @@ Before implementing, run the new tests (only those) and check they fail **for th
 
 ## Verification bar
 
-- Against the baseline: all existing tests pass; new test count = what you added.
-- Better still: pick one new test, temporarily revert the implementation and see it fail (proves the test really checks the implementation).
+- All existing tests pass, and the new ones are in the run.

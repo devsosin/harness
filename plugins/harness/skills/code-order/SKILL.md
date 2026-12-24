@@ -25,7 +25,7 @@ cargo fmt
 node ${CLAUDE_SKILL_DIR}/scripts/rust.mjs src examples tests   # must be 0
 ```
 - Run on a clean working tree and keep **the reorder alone in one commit** (`style: reorder items (<issue ID>)`). Never mix it with behavior changes — the reviewer must be able to see "moves only" in the diff.
-- Re-run the repo's `verify` (build, tests). Check the warning count is unchanged.
+- `cargo check --all-targets` passes with the same warning count. `verify` runs later, once, before the push.
 - **Compiling beats ordering.** If the build breaks after reordering, do not hand-revert that file as an exception; fix the script's rules (with tests). Position-sensitive items such as macros are the usual cause — `macro_rules!` is only visible below its definition.
 - Look at the scope with `git diff --stat` and read the diff of a few heavily moved files. Fix by hand any comment that landed on the wrong item.
 - Section comments (a plain comment followed by a blank line, e.g. `// ---------- carriers ----------`) stay in place; sorting happens only inside each section. A comment directly above an item (no blank line) moves with that item. A section comment without a following blank line is treated as an item comment, so add the blank line before sorting.
