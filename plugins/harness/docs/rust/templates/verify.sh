@@ -5,7 +5,9 @@
 #
 # Runs the checks of rust-ci.yml in the same order, plus `cargo sqlx prepare --check`:
 #   fmt → item order → clippy → test → schema → DB tests → sqlx prepare --check
-# Stops at the first failure and names the step. On success prints a summary for the PR body ("## 검증").
+# Stops at the first failure and names the step; for failed tests it also prints the command that runs only those again
+# (with a DB: `scripts/verify.sh --only <cargo test arguments>`, on its own fresh DB; never a verify pass).
+# On success prints a summary for the PR body ("## 검증").
 # Code that already passed is not checked again: a pass of committed code is kept in the git folder (all worktrees of
 # the repo share it) with its summary and test names, and the next run on the same code prints that summary.
 # Keep the settings below and the schema() step in step with .github/workflows/rust.yml.
@@ -50,6 +52,36 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# After a failed `cargo test ...`: prints the command that runs only the failed tests again. Cargo stops at the first
+# failing target, so that is the one it names. Prints nothing when no test ran (compile error).
+rerun_hint() {
+  [ "$1 ${2:-}" = "cargo test" ] || return 0
+  shift 2
+  local target cmd="cargo test" names=() name
+  target=$(sed -n "s/.*test failed, to rerun pass [\`']\(.*\)[\`'].*/\1/p" "$TMP/last.log" | tail -n 1)
+  [ -n "$target" ] || return 0
+  # The names in the last "failures:" list of the output.
+  while IFS= read -r name; do names+=("$name"); done < <(awk '
+    { sub(/\r$/, "") }
+    /^failures:$/ { n = 0; on = 1; next }
+    on && /^    [^ ]/ { list[n++] = substr($0, 5); next }
+    on && NF { on = 0 }
+    END { for (i = 0; i < n; i++) print list[i] }' "$TMP/last.log")
+  [ "$USE_DB" = 1 ] && cmd="scripts/verify.sh --only"
+  # Same flags as the failed run (features etc.); --workspace would override the -p in the target.
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    case $1 in --workspace | --all) ;; *) cmd+=" $(printf %q "$1")" ;; esac
+    shift
+  done
+  [ $# -eq 0 ] || shift
+  cmd+=" $target"
+  if [ $# -gt 0 ] || [ ${#names[@]} -gt 0 ]; then cmd+=" --"; fi
+  [ $# -eq 0 ] || cmd+=" $*"
+  [ ${#names[@]} -eq 0 ] || cmd+=" --exact$(printf ' %q' "${names[@]}")"
+  echo "verify: run only the failed tests again:" >&2
+  echo "  $cmd" >&2
+}
+
 # step <name> <command...>: runs it, keeps its output in $TMP/last.log, stops the script on failure.
 step() {
   local name=$1 start=$SECONDS
@@ -59,6 +91,7 @@ step() {
   if ! "$@" 2>&1 | tee "$TMP/last.log"; then
     echo
     echo "verify: FAILED at step \"$name\"" >&2
+    rerun_hint "$@"
     exit 1
   fi
   STEP_SECS=$((SECONDS - start))
@@ -150,6 +183,22 @@ grep -q '^name = "sqlx"$' Cargo.lock 2>/dev/null && USE_SQLX=1
 
 if [ ${#ORDER_PATHS[@]} -eq 0 ]; then
   for d in src tests examples benches; do [ -d "$d" ] && ORDER_PATHS+=("$d"); done
+fi
+
+# --only <cargo test arguments>: just these tests, on a fresh DB when the repo has one. Records no pass.
+if [ "${1:-}" = --only ]; then
+  shift
+  if [ "$USE_DB" = 1 ]; then
+    start_db
+    export SQLX_OFFLINE=true
+    wait_db
+    # As in the full run: only the DB tests (--ignored) get the schema.
+    case " $* " in *" --ignored "*) step "Schema" schema ;; esac
+  fi
+  step "Only" cargo test "$@"
+  echo
+  echo "verify: these tests: $(test_counts). Not a verify pass: run scripts/verify.sh for that"
+  exit 0
 fi
 
 PASSES=$(git rev-parse --git-common-dir)/harness-verify
