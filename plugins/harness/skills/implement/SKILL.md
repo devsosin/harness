@@ -21,7 +21,7 @@ Output language: `language` in `.claude/github-issue.yml`, else the user's. Sect
 4. **Guides**, by the files that change: `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (`.rs`/`Cargo.toml` → `rust`); React, `.ts`/`.tsx` → `${CLAUDE_SKILL_DIR}/../frontend/SKILL.md` and the references its §0 names. No guide → repo conventions, noted in the PR. Missing lint config → only suggest it.
 5. **Test environment**: run `test_env.check`; without one, the first test run shows what is missing. Something missing → temp stack from `test_env.setup` or the README (`references/environment.md`). Impossible → partial verification: skipped checks "Not verified", draft PR.
 6. **Branch**: dirty working tree → report and stop. Else branch from the latest `origin/<default>`, named per github-pr §1. Never commit to the default branch.
-7. **Baseline**, only for a refactor or legacy removal: `verify` once on the clean branch start; keep test names and counts.
+7. **Baseline**, only for a refactor or legacy removal: the PR check (github-pr §1) once on the clean branch start; keep test names and counts.
 
 ## 2. Classify and write tests
 
@@ -43,12 +43,12 @@ Turn "Done when" and "Work" into a test list; each test proves an item. What no 
 
 ## 4. Verify
 
-1. `git fetch`; default branch moved → merge it before `verify`.
+1. `git fetch`; default branch moved → merge it before the check. With `verify_pr` set (the merge then checks the merged state in full), merge it only on a conflict or when this work needs the change.
 2. Diff, commit, checks: github-pr §1. Also check new modules against the one they copy (structure, constants only in `constants.rs`, no duplicates, file size) and the reuse notes (§3).
 3. Refactor or removal: names and counts against the baseline (`references/refactor.md`). Other work: a failure you cannot explain → run that one test on the branch start; if it fails there too, say so in the PR.
-4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)".
+4. Each "Done when" item: passing evidence (test name, output) or "not verified (reason)". With `verify_pr`, an item that needs the full `verify` is "at merge": it keeps neither `Closes` nor a ready PR back.
 
-A failed test → run it once more, alone. Fails again → find the cause before any other run. Passes → flaky: name it in the PR, open an issue, run `verify` again. Still failing after three fixes → stop and report what you tried.
+A failed test → run it once more, alone. Fails again → find the cause before any other run. Passes → flaky: name it in the PR, open an issue, run the check again. Still failing after three fixes → stop and report what you tried.
 
 ## 5. PR
 
@@ -63,7 +63,7 @@ Use github-pr; link the issue (`Closes` or `Refs`, its §3). Add §4 evidence, e
 
 ## 7. On a merge instruction
 
-1. **Merge** per github-pr §4. Failing checks or a conflict you cannot fix on the branch → report and stop.
+1. **Merge** per github-pr §4 "Merging" (the full `verify` passes first; several PRs can share one). Failing checks or a conflict you cannot fix on the branch → report and stop.
 2. **Clean up** with the cleanup skill: this work's stack, worktree, temp files, background jobs, merged branch (local and remote).
-3. **Issue**: `Closes` → confirm it closed, else close it with a comment naming the PR. `Refs` → body and comment: what is left and where it continues. Parent epic → `references/several-issues.md`.
+3. **Issue**: tick the "Done when" items that waited for the full `verify`. `Closes` → confirm it closed, else close it with a comment naming the PR. `Refs` → body and comment: what is left and where it continues. Parent epic → `references/several-issues.md`.
 4. **Report**: merged PR, cleaned, left for a person, issue and epic state, issues that can start now.

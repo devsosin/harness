@@ -37,7 +37,7 @@ labels:
     color: bfbfbf
     description: 사용자 결정으로 보류
 
-# Verify commands for "Done when" (optional). Run once before a PR (github-pr §1).
+# Full check, for "Done when" (optional). Must pass before a merge; without `verify_pr` it runs before the PR (github-pr §1).
 # Rust: lints come from [lints] in Cargo.toml + clippy.toml (harness docs/rust/templates). Workspace: add --workspace to clippy and test.
 # Rust service with scripts/verify.sh (harness docs/rust/templates/verify.sh): `verify: [scripts/verify.sh]` alone —
 # it runs these three plus the DB tests, `cargo sqlx prepare --check` and item order, and prints the PR body summary.
@@ -45,6 +45,12 @@ verify:
   - cargo fmt --check
   - cargo clippy --all-targets -- -D warnings
   - cargo test
+
+# Short check to run before a PR instead of `verify` (optional). When set, `verify` runs at merge time, on the PR
+# merged with the latest default branch (github-pr §4 "Merging"). Without it, `verify` runs before the PR.
+# Only commands the repo has: harness's verify.sh template has no quick mode of its own.
+# verify_pr:
+#   - scripts/verify.sh --quick
 
 # In-file item order check (code-order skill). Language → paths to check.
 # Run with host Node before verify (the installed plugin's script).
