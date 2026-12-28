@@ -10,6 +10,8 @@
 # On success prints a summary for the PR body ("## 검증").
 # Code that already passed is not checked again: a pass of committed code is kept in the git folder (all worktrees of
 # the repo share it) with its summary and test names, and the next run on the same code prints that summary.
+# Where `heavy` is on PATH (agent-hub: builds of the whole machine take turns), a run that has something to check takes
+# one turn by itself and keeps it to the end. Do not put `heavy` in front: that waits even when the code already passed.
 # Keep the settings below and the schema() step in step with .github/workflows/rust.yml.
 #
 # DB (repos with migrations/): a fresh PostgreSQL 16 container per run, removed on exit, never a shared DB.
@@ -211,6 +213,13 @@ if [ -n "$KEY" ] && [ -f "$PASSES/$KEY" ] && [ "${VERIFY_FORCE:-0}" != 1 ]; then
   cat "$PASSES/$KEY"
   echo "  - same code at commit \`$(git rev-parse --short HEAD)\`, result reused"
   exit 0
+fi
+
+# One turn for the whole run. VERIFY_TURN stops a second re-run: with its queue off, heavy does not set
+# AGENT_HUB_HEAVY_HELD. "light" is not a full turn, so it goes through heavy too.
+if [ -z "${VERIFY_TURN:-}" ] && [ "${AGENT_HUB_HEAVY_HELD:-}" != 1 ] && command -v heavy >/dev/null 2>&1; then
+  rm -rf "$TMP"   # exec does not run the EXIT trap
+  VERIFY_TURN=1 exec heavy bash "$0" "$@"
 fi
 
 if [ "$USE_DB" = 1 ]; then
