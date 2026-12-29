@@ -130,6 +130,43 @@ test('failed tests: prints the command that runs only those', { skip }, (t) => {
   assert.doesNotMatch(run().out, /run only the failed/);
 });
 
+test('prints one line per step and only the failing part; the full output is in the log', { skip }, (t) => {
+  const { dir, repo, run } = setup(t);
+  const log = () => readFileSync(join(repo, '.git/harness-verify.log'), 'utf8');
+  const passed = run();
+  assert.doesNotMatch(passed.out, /test a::one/);
+  assert.match(log(), /test a::one \.\.\. ok/);
+  const noise = 'test ok ... ok\n'.repeat(500);
+  writeFileSync(join(dir, 'fail'), noise + failure('-p a --lib', 'm::one'));
+  const failed = run(undefined, { VERIFY_FORCE: '1' });
+  assert.equal(failed.code, 1);
+  assert.doesNotMatch(failed.out, /test ok/);
+  assert.match(failed.out, /---- x stdout ----/);
+  assert.match(failed.out, /Full output: .*harness-verify\.log/);
+  assert.ok(log().includes(noise));
+  writeFileSync(join(dir, 'fail'), `error[E0308]: mismatched types\n${'x\n'.repeat(300)}`);
+  const compile = run(undefined, { VERIFY_FORCE: '1' }).out;
+  assert.match(compile, /E0308/);
+  assert.match(compile, /201 more lines/);
+});
+
+test('a migration that fails stops the run, also when a later one passes', { skip }, async (t) => {
+  const { repo, exe, commit, run } = setup(t);
+  const server = createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  t.after(() => server.close());
+  exe('docker', `#!/bin/sh
+case "$1" in port) echo "127.0.0.1:${server.address().port}" ;; inspect) echo 127.0.0.1 ;; exec) case "$*" in *psql*) ! grep bad ;; esac ;; esac
+`);
+  mkdirSync(join(repo, 'migrations'));
+  writeFileSync(join(repo, 'migrations/1.sql'), 'bad;\n');
+  writeFileSync(join(repo, 'migrations/2.sql'), 'select 1;\n');
+  commit();
+  const r = run();
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAILED at step "Schema"/);
+});
+
 test('with a DB: the printed command brings its own and records no pass', { skip }, async (t) => {
   const { dir, repo, exe, commit, run } = setup(t);
   const server = createServer().listen(0, '127.0.0.1');

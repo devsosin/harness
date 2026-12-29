@@ -5,20 +5,23 @@ description: 이슈 하나를 PR 하나로 올린다 — 작업 단위 커밋, d
 
 # GitHub PR
 
-One PR = one issue. The real work is the implementation and reading the diff; the PR body does not restate the issue, it only summarizes the commits.
+One PR = one issue. The PR body does not restate the issue, it only summarizes the commits.
 
 Output language: PR titles and bodies follow the repo setting `language` in `.claude/github-issue.yml` (if missing, the user's language). Commit messages follow §2.
 
 ## 1. Before pushing
 - Confirm the issue ID and number (title `[ID] summary`). For another repo's issue use `owner/repo#N`.
 - Branch: `<type>/<id-lowercase>-<2–5 english kebab words>` (e.g. `refactor/order-002-remove-v1-order`), one per issue. If the session started on a tool-made branch (`claude/…` etc.), rename it with `git branch -m` before the first push. Never commit directly to the default branch.
-- **Read the diff yourself**: `git status`, `git diff --stat`, the full `git diff`, and after committing the full `git diff origin/<default>...HEAD`. Look for unintended changes: secrets, `.env`, temp files, debug code, references to deleted code, hand-edited generated files, unrelated refactors, renames or formatting, other work.
-- If the repo requires review before committing (CLAUDE.md etc.), show the change and commit after approval.
-- Then, on the committed code, the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill as a separate `style:` commit). `scripts/verify.sh` includes it. After it, run the **PR check** and make it pass: `verify_pr` from `.claude/github-issue.yml` if set (the full `verify` then runs at merge, §4 "Merging"), else `verify` (if missing, the verify commands in the repo docs, else the language guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`). **Once per code state**: a pass on the same code still counts when only commits, `log/` or docs that no check reads came after it. A `verify_pr` pass never counts as a `verify` pass; leaving `verify` for the merge is not partial verification, only a line in the PR body ("full check at merge"). If some check cannot run, follow implement §1.5 (bring the environment up, else partial verification); a push with partial verification is a draft PR.
+- **Read the diff yourself, once**: `git status` and `git diff --stat` before committing; after it `git diff --stat origin/<default>...HEAD`, then one full read, `git diff origin/<default>...HEAD -- <files>`, without generated and lock files. Later commits: only their own diff. Look for secrets (amend: none may stay in a pushed commit), `.env`, temp files, debug code, references to deleted code, hand-edited generated files, anything outside the issue's scope (implement §3).
+- If the repo requires review before committing (CLAUDE.md etc.), show the change (this is then the full read) and commit after approval.
+- Then, on the committed code, the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` per language (must exit 0; on 1, reorder with the code-order skill as a separate `style:` commit). `scripts/verify.sh` includes it.
+- Then the **PR check** must pass, run through `node ${CLAUDE_SKILL_DIR}/../implement/scripts/run.mjs -- <command>` (implement §3): `verify_pr` from `.claude/github-issue.yml` if set (the full `verify` then runs at merge, §4 "Merging"), else `verify` (if missing, the verify commands in the repo docs, else the language guide's defaults; Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`).
+- **When to run it**: once per code state. A change that touches no file the checks read (docs-only, config-only) needs no run, here or at merge: say so in the PR body. A pass stays valid for later commits that touch only such files. Unsure whether a check reads a file → it does.
+- A `verify_pr` pass never counts as a `verify` pass; leaving `verify` for the merge is only a line in the PR body ("full check at merge"). A check that cannot run → implement §1.5; partial verification is a draft PR.
 
 ## 2. Commits
 
-Conventional Commits plus the issue ID — so `git log --oneline` alone shows the kind and the issue.
+Conventional Commits plus the issue ID.
 
 ```text
 <type>: <summary> (<issue ID>)
@@ -32,25 +35,25 @@ Refs #<issue number>
 - `type`: `feat` (feature) · `fix` (bug) · `refactor` (structure change or removal, same behavior) · `test` (tests only) · `docs` (docs only) · `build` (dependencies, build, Docker) · `chore` (dev environment, config, scripts). Changing behavior makes it `feat`/`fix`, not `refactor`.
 - Summary: imperative, at most 72 characters, no trailing period. Language follows the repo's existing commits (English if none).
 - Link the issue with `Refs #N` only — `Closes` goes in the PR body (so the issue does not close the moment a commit reaches the default branch).
-- One commit per unit of work; moves and edits in separate commits. Several commits per PR is normal.
+- One commit per unit of work; moves and edits in separate commits.
 - Add files by path (no `git add -A` / `git add .`). For renames add both paths (`git add -A <old> <new>`). Check `git diff --cached --stat` before committing.
 
 ## 3. Creating the PR
-- Title = the issue title exactly (`[ID] summary`) — 1:1 with the issue.
-- Body from [assets/pr-template.md](assets/pr-template.md): per-commit summary, verification results, issue link. Do not restate the issue's background or decisions.
+- Title = the issue title exactly (`[ID] summary`).
+- Body from [assets/pr-template.md](assets/pr-template.md): per-commit summary, verification results, issue link.
 - Issue link: `Closes #N` if this PR finishes all of the issue's work and no review item is open, otherwise `Refs #N`.
 - Write the body to a temp file and run `gh pr create -R <repo> --base <default branch> --title "<issue title>" --body-file <tmp>`.
 - If a PR already exists, push more commits and align it with `gh pr edit --title/--body-file`.
 
 ## 4. After pushing
-- Repos whose CI does not run on PRs (Rust services with `scripts/verify.sh`, any base, the release PR `develop` → `deploy` included): local `verify` is the merge condition. The summary of the PR check (§1; the lines `scripts/verify.sh` prints at the end) goes into the PR body's verification section, for the tree that is pushed. Re-run the PR check after a later push that changes code. Where a workflow does run on the PR, watch it with `gh pr checks <n> -R <repo> --watch` and report the result; on failure, fix on the branch, push and watch again.
-- If the default branch moved ahead and conflicts (or, with `verify_pr`, the PR needs a change from it), merge the default branch instead of force-pushing, then re-run the PR check. Otherwise leave the branch as it is. If you must build on a prerequisite PR's branch, merge that branch (no rebase, no force push).
+- No CI on PRs (Rust services with `scripts/verify.sh`, any base, the release PR `develop` → `deploy` included): local `verify` is the merge condition. The PR check's summary (the lines `scripts/verify.sh` prints at the end) goes into the PR body's verification section, for the tree that is pushed. A workflow runs on the PR → `gh pr checks <n> -R <repo> --watch` through the run script, in the background; report the result; on failure, fix on the branch, push and watch again.
+- If the default branch moved ahead and conflicts (or, with `verify_pr`, the PR needs a change from it), merge the default branch instead of force-pushing, then re-run the PR check. If you must build on a prerequisite PR's branch, merge that branch (no rebase, no force push).
 - Address review feedback in new commits.
 - Tell the user the PR link (`[owner/repo#N](URL)`) and what could not be verified.
 
 ### Merging
 
-Merge only when the user asks (directly or relayed by a hub agent); for an issue's PR, merge, cleanup and the issue update run together as implement §7. Nothing merges before a full `verify` pass; a `verify` with skipped checks is not a pass → report and stop.
+Merge only when the user asks (directly or relayed by a hub agent); for an issue's PR, merge, cleanup and the issue update run together as implement §7. Nothing merges before a full `verify` pass (exemption: §1); a `verify` with skipped checks is not a pass → report and stop.
 
 - **One PR, no `verify_pr`**: the §1 pass is the condition.
 - **One PR, `verify_pr` set**: `git fetch`; merge the default branch into the PR branch if it moved; run `verify` on that commit; push; put the summary into the PR body; merge. The default branch moved again before the merge → repeat.

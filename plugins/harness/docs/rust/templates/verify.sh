@@ -7,6 +7,8 @@
 #   fmt → item order → clippy → test → schema → DB tests → sqlx prepare --check
 # Stops at the first failure and names the step; for failed tests it also prints the command that runs only those again
 # (with a DB: `scripts/verify.sh --only <cargo test arguments>`, on its own fresh DB; never a verify pass).
+# Prints one line per step; a failed step also prints its failing part (at most 100 lines). Full output of the last run:
+# harness-verify.log in the git folder of this worktree.
 # On success prints a summary for the PR body ("## 검증").
 # Code that already passed is not checked again: a pass of committed code is kept in the git folder (all worktrees of
 # the repo share it) with its summary and test names, and the next run on the same code prints that summary.
@@ -39,13 +41,14 @@ ORDER_PATHS=()                   # empty: src plus the existing tests, examples,
 schema() {
   local f
   for f in "$MIGRATIONS"/*.sql; do
-    docker exec -i "$DB_NAME" psql -U postgres -d app -q -v ON_ERROR_STOP=1 -1 < "$f"
+    docker exec -i "$DB_NAME" psql -U postgres -d app -q -v ON_ERROR_STOP=1 -1 < "$f" || return 1
   done
 }
 
 # ---------- Runner ----------
 SUMMARY=()
 TMP=$(mktemp -d)
+LOG=$(git rev-parse --git-dir)/harness-verify.log
 DB_NAME=""
 
 cleanup() {
@@ -84,15 +87,29 @@ rerun_hint() {
   echo "  $cmd" >&2
 }
 
-# step <name> <command...>: runs it, keeps its output in $TMP/last.log, stops the script on failure.
+# The part of a failed step's output that explains it: from the details of the failed tests, else from the first error,
+# else the end.
+failing_part() {
+  local from total max=100
+  total=$(wc -l < "$TMP/last.log")
+  from=$(grep -n -m 1 '^failures:' "$TMP/last.log" || grep -n -m 1 '^error' "$TMP/last.log" || true)
+  from=${from%%:*}
+  [ -n "$from" ] || from=$((total > max ? total - max + 1 : 1))
+  tail -n "+$from" "$TMP/last.log" | awk -v max="$max" 'NR <= max'
+  if [ $((total - from + 1)) -gt "$max" ]; then echo "... $((total - from + 1 - max)) more lines in the full output"; fi
+}
+
+# step <name> <command...>: runs it, keeps its output in $TMP/last.log and $LOG, stops the script on failure.
 step() {
-  local name=$1 start=$SECONDS
+  local name=$1 start=$SECONDS code=0
   shift
-  echo
-  echo "==> $name: $*"
-  if ! "$@" 2>&1 | tee "$TMP/last.log"; then
+  echo "==> $name: $*" | tee -a "$LOG"
+  "$@" > "$TMP/last.log" 2>&1 || code=$?
+  cat "$TMP/last.log" >> "$LOG"
+  if [ "$code" != 0 ]; then
+    failing_part
     echo
-    echo "verify: FAILED at step \"$name\"" >&2
+    echo "verify: FAILED at step \"$name\" (exit $code). Full output: $LOG" >&2
     rerun_hint "$@"
     exit 1
   fi
@@ -190,6 +207,7 @@ fi
 # --only <cargo test arguments>: just these tests, on a fresh DB when the repo has one. Records no pass.
 if [ "${1:-}" = --only ]; then
   shift
+  : > "$LOG"
   if [ "$USE_DB" = 1 ]; then
     start_db
     export SQLX_OFFLINE=true
@@ -222,6 +240,7 @@ if [ -z "${VERIFY_TURN:-}" ] && [ "${AGENT_HUB_HEAVY_HELD:-}" != 1 ] && command 
   VERIFY_TURN=1 exec heavy bash "$0" "$@"
 fi
 
+: > "$LOG"
 if [ "$USE_DB" = 1 ]; then
   # Start early so PostgreSQL boots while fmt and clippy run. Builds read .sqlx/, as in CI.
   start_db || { echo "verify: FAILED at step \"Start DB\" (docker run $PG_IMAGE)" >&2; exit 1; }
@@ -245,9 +264,7 @@ step "Clippy" cargo clippy "${WORKSPACE[@]}" --all-targets -- -D warnings
 add "cargo clippy ${WORKSPACE[*]} --all-targets -- -D warnings" ok
 
 # #[sqlx::test] tests run in the plain `cargo test` and need DATABASE_URL, as in CI.
-# Not through step(): wait_db exports DATABASE_URL, and step() runs its command in a pipeline (subshell).
 if [ "$USE_DB" = 1 ]; then
-  echo
   echo "==> Start DB ($PG_IMAGE)"
   wait_db || { echo "verify: FAILED at step \"Start DB\"" >&2; exit 1; }
 fi

@@ -29,14 +29,14 @@ gh issue list -R <repo> --state all --search "<PREFIX>- in:title" --limit 200 --
 
 ## 3. Investigate, then size: one issue = one PR
 
-**Investigate before planning.** Open the code the work touches and check its current state: the files and functions involved, how it behaves now (file:line, a real run or response), recent commits and open PRs/issues on the same files, existing tests. Plan from what you saw, not from the request's wording — this is where Target, Current state and the split come from.
+**Investigate before planning.** Open the code the work touches and check its current state: the files and functions involved, how it behaves now (file:line, a real run or response), recent commits and open PRs/issues on the same files, existing tests. Plan from what you saw, not from the request's wording.
 
-An issue is what one PR finishes: one reviewable change in one area. Anything bigger is an **epic** with sub-issues. When in doubt — more than one PR, several areas or layers, steps that depend on each other, or a design not yet settled — make the epic: a task list up front plans better than one big issue.
+An issue is what one PR finishes: one reviewable change in one area. Anything bigger is an **epic** with sub-issues. When in doubt — more than one PR, several areas or layers, steps that depend on each other, or a design not yet settled — make the epic.
 
 1. **Epic first — the task list** ([assets/epic-template.md](assets/epic-template.md)): overview, the decisions needed before splitting ("Needs user review"), scope, the full list of planned sub-issues with their order, done when. Create the epic before any sub-issue.
 2. **Review**: sub-issues that depend on an open review item wait until it is decided; the rest can be created now.
 3. **Sub-issues**, one per task in the list: `gh issue create … --parent <epic N>`, each with the normal template and its own ID. Then replace the epic's planned list with `#N` and fill each sub-issue's "Order".
-4. **Every sub-issue starts with a check.** The first "Work" item is always the codebase and current-state check (§4): it is picked up later, often in a new session after its siblings merged, so what the issue says may no longer hold.
+4. **Every sub-issue starts with a check.** The first "Work" item is always the codebase and current-state check (§4): siblings merged since may have changed what the issue says.
 
 Link **only** as GitHub sub-issues (`--parent`, `gh issue edit <epic> --add-sub-issue <N,…>`). No "Epic: #N" / "Part of #N" text or labels — text links do not count toward the epic's progress, so it never closes. Convert old text links with `--add-sub-issue`. Decisions in the epic's log apply to every sub-issue; a sub-issue's log holds only its own.
 
@@ -49,9 +49,9 @@ Always this skill's templates — [assets/issue-template.md](assets/issue-templa
 | Overview | what and why in 2–4 sentences, with the evidence (log line, doc sentence, user request) |
 | Needs user review | checklist of what a person must decide or confirm, each with options and a recommendation; production checks go here. "None" only after looking hard — this is why the issue exists |
 | Target | changed or affected files and folders (backticks) you actually opened, the functions/types and what changes. Another repo only if it changes too. Related `#N` on the last line |
-| Order | `Prerequisite: #N` + reason (same part of a file, assumes its result, same migration number or versioned doc) and `Parallel OK: #M`, else "None". implement will not start while a prerequisite is open |
+| Order | `Prerequisite: #N` + reason (same part of a file, same data file, assumes its result, same migration number or versioned doc) and `Parallel OK: #M`, else "None". implement will not start while a prerequisite is open |
 | Current state | current behavior with evidence (file:line, real responses), personal data and tokens removed |
-| Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in; anything different → update the issue before changing code |
+| Work | ordered checklist; a short code block for a design. **First item always**: check the codebase and current state — open the Target files, confirm "Current state" still holds and prerequisites' results are in; anything different → update the issue before changing code. Screen, content or design-dependent work: then the first verifiable slice (implement §3), approved as a "Needs user review" item before the rest |
 | Done when | checklist of verify commands (the config's `verify`) and behaviors to check |
 | Decision log | `\| date \| decision \|` — only what the user decided, dated |
 

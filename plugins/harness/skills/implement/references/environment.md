@@ -24,7 +24,7 @@ Several tasks often share one machine; full checks that overlap run out of memor
 
 ## Long commands
 
-Run background builds and tests inside the container, logging to a file: `docker exec <c> sh -c '<cmd> > /tmp/run.txt 2>&1; echo exit=$? >> /tmp/run.txt'`. Wait with one call (the background job's own completion notice, or one blocking wait with a long timeout), never a loop of `sleep` or `tail`. Stopping the host-side job does not stop it — stop it inside the container.
+In a container: `node <implement skill>/scripts/run.mjs -- docker exec <c> <cmd>` as a background job. It prints the log's path first and ends with the command's exit code. Not done after one wait (SKILL.md §3) → look at the end of the log once, then wait again. Stopping the host-side job does not stop the command — stop it inside the container.
 
 ## Generated files
 

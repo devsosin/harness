@@ -17,7 +17,8 @@ harness/
         │   └── assets/pr-template.md
         ├── implement/                       # /harness:implement — 이슈 → 테스트 → 구현 → 검증 → PR
         │   ├── SKILL.md
-        │   └── references/feature.md, refactor.md, environment.md, several-issues.md(여러 이슈·에픽), production-data.md(운영 데이터 확인)
+        │   ├── references/feature.md, refactor.md, environment.md, several-issues.md(여러 이슈·에픽), production-data.md(운영 데이터 확인)
+        │   └── scripts/run.mjs, run.test.mjs   # 검사·빌드 명령 실행: 전체 출력은 로그 파일, 화면에는 종료 코드·실패 부분·마지막 줄(Node 18+, 의존성 없음)
         ├── pr-reviewer/                     # /harness:pr-reviewer — PR 적대적 리뷰(초안)
         │   └── SKILL.md
         ├── code-order/                      # /harness:code-order — 파일 안 코드 순서 확인·정렬
