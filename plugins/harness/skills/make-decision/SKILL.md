@@ -45,7 +45,7 @@ docs/decisions/
 
 1. Write `brief.md`. It must stand alone: facts and doc paths, **no recommendation** and no leaning wording.
 2. Write `d-main.md`. Do not mention its choice anywhere the subagent can see (conversation summary, brief, card).
-3. Spawn a subagent with a fresh context, read-only, and give it only: the path of `brief.md`, the doc paths in it, and the d-sub format. Never pass `d-main.md`, its path, or the main choice. It writes `d-sub.md` (or returns the text and the main agent writes it verbatim).
+3. Spawn a fresh read-only subagent (`model: sonnet`), give it only: the path of `brief.md`, the doc paths in it, and the d-sub format. Never pass `d-main.md`, its path, or the main choice. It writes `d-sub.md` (or returns the text and the main agent writes it verbatim).
 4. Run the script (§4).
 
 **User-check items**: legal, business, pricing, refunds, personal data, contracts, anything that commits money or creates an obligation. Set `사용자 확인: 필요 (<why>)` in `brief.md`. The script then halts the item **even when both opinions agree** — agents never decide these. If unsure whether an item qualifies, mark it.

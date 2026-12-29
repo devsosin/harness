@@ -9,8 +9,8 @@
 
 Read each issue's "Order" and "Target".
 
-- **Serial** (after the earlier one merges): a stated prerequisite; it assumes the earlier result (baseline, test environment, removed code); the same part of the same file, generated files, migration number or versioned doc.
-- **Parallel** otherwise, each in its own session and worktree; different parts of one file → parallel with a fixed merge order.
+- **Serial** (after the earlier one merges): a stated prerequisite; it assumes the earlier result (baseline, test environment, removed code); the same part of the same file, the same data file in any part (content, JSON/YAML, seeds, fixtures), generated files, migration number or versioned doc.
+- **Parallel** otherwise, each in its own session and worktree; different parts of one code file → parallel with a fixed merge order.
 
 Report the plan as `order | issue | prerequisite | parallel group | overlapping files | merge order`, correct wrong "Order" fields with github-issue, and start only the parallel group.
 

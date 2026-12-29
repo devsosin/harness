@@ -14,24 +14,26 @@ Output language: the review body, issue comments and reports follow the repo set
 ## 1. Gather
 
 ```bash
-gh pr view <N> -R <repo> --json state,mergedAt,title,body,baseRefName,headRefName,headRefOid,files,commits,closingIssuesReferences
-gh pr diff <N> -R <repo>
+gh pr view <N> -R <repo> --json state,mergedAt,title,body,baseRefName,headRefName,baseRefOid,headRefOid,closingIssuesReferences
+git fetch origin <baseRefName> pull/<N>/head
+git diff --stat <baseRefOid>...<headRefOid>
+git diff <baseRefOid>...<headRefOid> -- <files>   # one read, files under review only (no lock/generated)
 gh issue view <issue> -R <repo> --json title,body,comments   # the issue linked by Closes/Refs (--comments hides the body)
 ```
 
 - Check **merge state** first (`state`, `mergedAt`). If already merged, do a "post-merge review" (§5). Record the reviewed commit (`headRefOid`) and the default branch commit.
 - If no issue is linked, flag that first (one issue = one PR). The issue's **Done when, Work, Decision log and Needs user review** are the review criteria.
-- Read the repo docs (`CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`, `verify` in `.claude/github-issue.yml`) and the language guides `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md` (language detection as in the implement skill).
+- Read the repo docs (`CLAUDE.md`, `README.md`, `docs/REPO_ARCHITECTURE.md`, `verify` in `.claude/github-issue.yml`) and the language guides `${CLAUDE_SKILL_DIR}/../../docs/<lang>/CODE_STYLE.md` and `CLEAN_ARCHITECTURE.md`.
 - Check out the PR branch and the default branch as separate worktrees to compare them; run tests on the base only to prove a finding — name them with the issue ID and `review`, e.g. `.claude/worktrees/<id-lowercase>-review-pr` and `…-review-base` (so cleanup can recognize them). Check `test_env` for a verification environment first; if there is none, ask the user (checks you could not run go into the summary as "not verified").
 - Use the shared dev DB if there is one (`test_env.setup`). If an issue-specific stack is needed (`test_env.isolated` etc.), bring up **one stack only** with `-p <id-lowercase>-review` — it does not collide with implement's `-p <id>`. A stack per worktree doubles build caches (Rust `target` runs to tens of GB) and memory. If the dev container mounts the repo root, both worktrees under `.claude/worktrees/` are already visible inside it; build and test one side at a time in the same container with the same `CARGO_TARGET_DIR` (or other build cache) so dependency builds are reused.
-- Check Docker memory before building (implement `references/environment.md` "Docker memory" — lower `-j` if short). Long builds and tests log to a file inside the container (same file, "Long commands").
+- Check Docker memory before building (implement `references/environment.md` "Docker memory" — lower `-j` if short). Run every verify, test and build command through `node ${CLAUDE_SKILL_DIR}/../implement/scripts/run.mjs -- <command>`; output and waiting rules: implement §3.
 - Order: if the PR assumes a prerequisite issue that has not merged yet, flag it.
 
 ## 2. Angles of attack
 
 For each angle ask "what input, state or order breaks this?" Skip angles that do not apply.
 
-1. **Against the issue** — is every "done when" item proven by a test? Anything implemented differently from the decision log? Changes outside the issue's scope (unrelated refactors, formatting)? Did the author decide an open review item alone?
+1. **Against the issue** — is every "done when" item proven by a test? Anything implemented differently from the decision log? Changes outside the issue's scope (implement §3)? Did the author decide an open review item alone?
 2. **Correctness** — edge values, empty/NULL, unknown enum values (not treated as success?), error paths, concurrency (same request twice, lock order), failure mid-transaction, retries and idempotency.
 3. **Leftovers of removals and moves** — `grep` the whole repo for removed symbols, paths, columns and config keys (code, tests, migrations, scripts, docs, Docker). Do clients in other repos read a removed field? Is a deploy order needed?
 4. **Contracts** — did API response fields, status codes, error codes or serialized names change unintentionally (in a refactor, none may change)?
@@ -49,8 +51,8 @@ Confirm each candidate in one of these ways. If you cannot, downgrade it to a "n
 
 - Follow the code to the end and show the failure path (file:line).
 - Write and run a failing test yourself (for review only — never commit to the PR branch). Keep it inside the review worktree and record its path (cleanup checks that it is the worktree's only change). Copy any test used as evidence into the review body — it is deleted with the worktree.
-- Run the PR check (`verify_pr` if the config has it, else `verify`) once, on the PR head only, and compare with the PR body's verification results (including test counts); after that only the tests a finding needs. Without `scripts/verify.sh` also run the item order check for `code_order` (Rust without it: `src` + existing `tests`, `examples`, `benches`): `node ${CLAUDE_SKILL_DIR}/../code-order/scripts/<lang>.mjs <paths...>` (flag exit 1).
-- Show remaining references with `grep` output.
+- Run the item order check and the PR check (commands and when none is needed: github-pr §1) once, on the PR head only, and compare with the PR body's verification results (including test counts); after that only the tests a finding needs.
+- Show remaining references as `grep -n` lines, only those that matter.
 
 ## 4. Writing results
 
